@@ -17,7 +17,7 @@
   if(parent&&!blocks.length&&!/THREAD PARENT MESSAGE|THREAD REPLIES \(0 total\)/.test(text))throw Error('Unrecognized thread format');
   return blocks.map(source_text=>{
    const t=/Message TS: ([\d.]+)/.exec(source_text);if(!t)throw Error('Missing message timestamp');
-   const m=parent?/From: (.*?) \(([^\n]+)\)/.exec(source_text):/^=== Message from (.*?) \(([^\n]+)\) at (.*?) ===/.exec(source_text);
+   const m=parent?/From: (.*?) \((U[A-Z0-9]+)\)/.exec(source_text):/^=== Message from (.*?) \((U[A-Z0-9]+)\) at (.*?) ===/.exec(source_text);
    const body=source_text.slice(source_text.indexOf(t[0])+t[0].length).trimStart();
    return {ts:t[1],...(parent?{thread_ts:parent}:{}),user:m?.[2],name:m?.[1],date:parent?/Time: (.*)/.exec(source_text)?.[1]:m?.[3],text:body.split(/\n(?:Thread:|Reactions:|Files:)/)[0].trim(),reactions:rx(/^Reactions: (.*)/m.exec(body)?.[1]),reply_count:+(/Thread: (\d+)/.exec(body)?.[1]||0),source_text};
   });

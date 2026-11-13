@@ -1,0 +1,4 @@
+interface:
+  display_name: "Slack Archive"
+  short_description: "Archive Slack posts and media with minimal model context"
+  default_prompt: "Archive the requested Slack channel and dates using my connected Slack access."

@@ -1,0 +1,42 @@
+name: Deploy awards to GitHub Pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Check the awards export
+        run: |
+          for file in index.html presentation.css presentation.js awards.json; do
+            if [[ ! -s "awards-site/$file" ]]; then
+              echo "::error::Missing awards-site/$file. Commit the generated site to awards-site/ before deploying."
+              exit 1
+            fi
+          done
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: awards-site/
+
+      - id: deployment
+        uses: actions/deploy-pages@v4

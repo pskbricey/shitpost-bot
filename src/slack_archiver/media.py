@@ -20,6 +20,16 @@ LOG = logging.getLogger("slack_archiver")
 IMAGE_SUFFIXES = {".avif", ".bmp", ".gif", ".heic", ".jpeg", ".jpg", ".png", ".svg", ".webp"}
 SLACK_FILE_HOST = "files.slack.com"
 URL_PATTERN = re.compile(r"https?://[^\s<>|]+")
+LEGACY_FILE_ID = re.compile(r"\(ID: (F[A-Z0-9]+)(?=[,)])")
+
+
+def attached_file_ids(record):
+    ids = [file["id"] for file in record.get("files") or []
+           if isinstance(file, dict) and file.get("id")]
+    for line in (record.get("source_text") or "").splitlines():
+        if line.startswith("Files: "):
+            ids.extend(LEGACY_FILE_ID.findall(line))
+    return ids
 
 
 class MediaFailure(ArchiveError):

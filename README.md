@@ -48,3 +48,88 @@ uv run --locked slack-archiver import-legacy archives/fall-2026/archive.toml \
 ```
 
 Run the local tests with `uv run --locked python -m unittest discover -s tests -v`.
+
+## Calculate awards
+
+Use a saved canonical `archive.json` to calculate semester totals, brother
+leaderboards, and individual shitpost awards. The command runs locally.
+
+```sh
+uv run --locked slack-archiver awards archives/fall-2026/archive.json --interactive
+uv run --locked slack-archiver awards archives/fall-2026/archive.json --award "Thread thief"
+uv run --locked slack-archiver awards archives/fall-2026/archive.json --json
+```
+
+For chapter night, build and serve the static site:
+
+```bash
+uv run --locked slack-archiver awards archives/merged-2026-11-30/archive.json \
+  --presentation archives/merged-2026-11-30/awards-site
+python3 -m http.server 8765 --bind 127.0.0.1 \
+  --directory archives/merged-2026-11-30/awards-site
+```
+
+Open `http://127.0.0.1:8765`. The grouped slide picker jumps to an award.
+Use the arrow keys to reveal winners and move through the show.
+Individual post awards show the original
+winning post, including its caption, author, reactions, and available
+archived images or videos. Click an image to enlarge it. **Sound off** turns on
+the soundtrack and reveal cues. The final slide leads to the brother explorer.
+
+To deploy with GitHub Pages, generate a fresh export to `awards-site/` at the
+repository root using the same command above with `--presentation awards-site`.
+The export contains chapter stats and Slack posts. Review its contents and
+confirm who can access the repository and Pages site before committing and
+pushing the export and workflow. Under **Settings → Pages**, choose
+**GitHub Actions** as the source, then run **Deploy awards to GitHub Pages**
+from the **Actions** tab.
+
+The JSON includes the semester summary, per-brother metrics, and ranked awards.
+Each shitpost or reply result includes its Slack permalink when available. The string
+`"Infinity"` represents a positive O/C ratio with zero Charlies. Undefined
+scores are omitted from rankings. Ties share a rank.
+
+The CLI loads the bundled [default rules](src/slack_archiver/default_awards.toml).
+Pass `--rules awards.toml` to add categories or override a default by name. For example, this ranks the top three distinct scores for combined
+`:fire:` and `:gold:` reactions received by brothers with at least three
+shitposts.
+
+```toml
+[[awards]]
+name = "Fire and Gold"
+scope = "brother"
+metric = "emoji"
+emojis = ["fire", "gold"]
+ranks = 3
+min_messages = 3
+```
+
+Each rule has a `name`, `scope`, and `metric`. `ranks` defaults to 1 and
+`order` defaults to `"desc"`. Use `"asc"` for the lowest scores. For
+`brother` awards, `min_messages` defaults to 1. The `emoji` metric sums the
+specified reaction names.
+
+| Scope | Metrics |
+| --- | --- |
+| `brother` | `emoji`, `total_reactions`, `messages`, `ratio`, `approval_share`, `omegaluls_per_message`, `reactions_per_message`, `hits`, `hit_rate`, `charlie_dominated`, `divisive`, `best_message`, `replies`, `reply_omegaluls`, `charlies_per_shitpost`, `permaban`, `one_hit_wonder`, `redemption`, `perfect_play` |
+| `message` | `emoji`, `total_reactions`, `replies`, `video_omegaluls` |
+| `reply` | `emoji`, `total_reactions`, `thread_margin` |
+
+Perfect Play recognizes every brother with at least three shitposts
+and zero Charlies.
+
+One-hit wonder ranks authors of exactly one shitpost by the Omegaluls on it.
+Root posts and replies also sent to the main channel count once each, including
+those with zero reactions. Thread-only replies are excluded.
+
+Brother and individual shitpost awards use all shitposts, including those with zero
+reactions. `video_omegaluls` ranks shitposts with a video attachment by
+Omegaluls. Explicit reply awards use thread replies, including replies shared
+to the channel. Pussy Award sums the Omegaluls an author earned on their replies and
+requires at least three replies, including those with zero reactions.
+`replies` counts responses to eligible posts. `thread_margin` ranks replies by how many
+more Omegaluls they earned than their archived parent posts.
+GET OUT ranks average Charlies per shitpost. Permaban ranks total Charlies
+divided by total Omegaluls, with at least 20 combined. Both awards require at
+least two shitposts.
+New scoring formulas can be added to the Python calculation module.

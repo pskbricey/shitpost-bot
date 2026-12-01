@@ -1,0 +1,334 @@
+"""Calculate awards from a canonical archive snapshot."""
+
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from decimal import Decimal
+from fractions import Fraction
+from importlib.resources import files
+import json
+from math import inf
+import tomllib
+
+from .archive import ArchiveError
+from .collect import BROADCAST, NOTICES
+from .media import attached_file_ids
+from .presentation import write_presentation
+
+@dataclass(frozen=True)
+class Rule:
+    name: str
+    scope: str
+    metric: str
+    ranks: int = 1
+    min_messages: int = 1
+    order: str = "desc"
+    emojis: tuple[str, ...] = ()
+
+
+BROTHER_METRICS = {
+    "total_reactions", "messages", "ratio", "omegaluls_per_message",
+    "reactions_per_message", "hits", "hit_rate", "charlie_dominated",
+    "divisive", "best_message", "replies", "one_hit_wonder", "redemption",
+    "approval_share", "emoji", "perfect_play", "reply_omegaluls",
+    "charlies_per_shitpost", "permaban",
+}
+METRICS = {
+    "brother": BROTHER_METRICS,
+    "message": {"total_reactions", "emoji", "replies", "video_omegaluls"},
+    "reply": {"thread_margin", "total_reactions", "emoji"},
+}
+
+def load_rules(path):
+    default_path = files(__package__).joinpath("default_awards.toml")
+    rules = read_rules(default_path)
+    if path is not None:
+        rules.update(read_rules(path))
+    return rules
+
+
+def read_rules(path):
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as exc:
+        raise ArchiveError(f"{path.name}: {exc}") from exc
+    if set(data) != {"awards"} or not isinstance(data["awards"], list):
+        raise ArchiveError(f"{path.name} must contain [[awards]] entries.")
+    by_name = {}
+    for index, entry in enumerate(data["awards"], 1):
+        try:
+            rule = Rule(**entry)
+            if not isinstance(rule.name, str) or not rule.name.strip() or rule.name in by_name:
+                raise ValueError("name must be nonempty and unique")
+            if rule.metric not in METRICS.get(rule.scope, ()):
+                raise ValueError("invalid scope or metric")
+            if type(rule.ranks) is not int or rule.ranks < 1:
+                raise ValueError("ranks must be a positive integer")
+            if (type(rule.min_messages) is not int or rule.min_messages < 1
+                    or (rule.scope != "brother" and rule.min_messages != 1)):
+                raise ValueError("min_messages must be a positive integer for brother awards")
+            if rule.order not in ("asc", "desc"):
+                raise ValueError("order must be asc or desc")
+            if not isinstance(rule.emojis, (list, tuple)) or any(
+                not isinstance(emoji, str) or not emoji.strip() for emoji in rule.emojis
+            ):
+                raise ValueError("emojis must be a list of reaction names")
+            if bool(rule.emojis) != (rule.metric == "emoji"):
+                raise ValueError("emojis is required for the emoji metric only")
+        except (TypeError, ValueError) as exc:
+            raise ArchiveError(f"{path.name} award rule {index}: {exc}") from exc
+        by_name[rule.name] = rule
+    return by_name
+
+
+def message_details(row):
+    return {key: row.get(key) for key in ("ts", "name", "user", "date", "text", "permalink", "files")}
+
+
+def reaction_counts(row):
+    return Counter(row.get("reactions") or {})
+
+
+def divide(numerator, denominator):
+    return Fraction(numerator, denominator) if denominator else (inf if numerator else None)
+
+
+def brother_candidate(rows, split):
+    reactions = Counter()
+    halves = ([], [])
+    omegaluls = []
+    charlies = []
+    for row in rows:
+        counts = reaction_counts(row)
+        reactions.update(counts)
+        score = counts["omegalul"]
+        omegaluls.append(score)
+        charlies.append(counts["zodiac_charlie"])
+        halves[Decimal(row["ts"]) >= split].append(score)
+    positive = reactions["omegalul"]
+    negative = reactions["zodiac_charlie"]
+    size = len(rows)
+    hits = sum(score >= 20 for score in omegaluls)
+    metrics = {
+        "messages": size,
+        "total_reactions": reactions.total(),
+        "ratio": divide(positive, negative),
+        "approval_share": divide(positive, positive + negative),
+        "omegaluls_per_message": Fraction(positive, size),
+        "charlies_per_shitpost": Fraction(negative, size),
+        "reactions_per_message": Fraction(reactions.total(), size),
+        "hits": hits,
+        "hit_rate": Fraction(hits, size),
+        "charlie_dominated": sum(c > o for o, c in zip(omegaluls, charlies)),
+        "divisive": sum(o >= 5 and c >= 5 for o, c in zip(omegaluls, charlies)),
+        "best_message": max(omegaluls),
+        "replies": sum(row.get("reply_count") or 0 for row in rows if not row.get("thread_ts")),
+    }
+    details = {key: rows[-1].get(key) for key in ("name", "user")}
+    details.update(messages=size, reactions=dict(reactions))
+    if positive + negative >= 20:
+        metrics["permaban"] = divide(negative, positive)
+    if size == 1 and positive > 0:
+        metrics["one_hit_wonder"] = positive
+    if all(len(half) >= 2 for half in halves):
+        before, after = (Fraction(sum(half), len(half)) for half in halves)
+        metrics["redemption"] = after - before
+        details["redemption_averages"] = [float(before), float(after)]
+    return metrics, details, reactions
+
+
+def message_candidate(row, parent=None, video_ids=()):
+    reactions = reaction_counts(row)
+    metrics = {"total_reactions": reactions.total(), "replies": row.get("reply_count") or 0}
+    details = message_details(row)
+    if (any(identifier in video_ids for identifier in attached_file_ids(row))
+            or any((file.get("mimetype") or "").startswith("video/")
+                   for file in row.get("files") or [] if isinstance(file, dict))):
+        metrics["video_omegaluls"] = reactions["omegalul"]
+    if parent is not None:
+        parent_omegaluls = reaction_counts(parent)["omegalul"]
+        reply_omegaluls = reactions["omegalul"]
+        margin = reply_omegaluls - parent_omegaluls
+        if margin > 0:
+            metrics["thread_margin"] = margin
+        details.update(parent_permalink=parent.get("permalink"),
+                       parent_omegaluls=parent_omegaluls, reply_omegaluls=reply_omegaluls)
+    return metrics, details, reactions
+
+
+def rank(rule, candidates):
+    scored = []
+    for metrics, details, reactions in candidates:
+        if metrics.get("messages", 1) < rule.min_messages:
+            continue
+        if rule.metric == "emoji":
+            score = sum(reactions[emoji] for emoji in set(rule.emojis))
+        elif rule.metric == "perfect_play":
+            score = 0 if reactions["zodiac_charlie"] == 0 else None
+        else:
+            score = metrics.get(rule.metric)
+        if score is not None:
+            scored.append((score, details))
+    scored.sort(key=lambda pair: pair[0], reverse=rule.order == "desc")
+    ranks = {score: index for index, score in enumerate(dict.fromkeys(s for s, _ in scored), 1)
+             if index <= rule.ranks}
+    return [dict(details, rank=ranks[score], score=serial_score(score))
+            for score, details in scored if score in ranks]
+
+
+def serial_score(score):
+    if score == inf:
+        return "Infinity"
+    return float(score) if isinstance(score, Fraction) else score
+
+
+def calculate(snapshot, rules):
+    messages = snapshot["messages"]
+    if isinstance(messages, dict):
+        messages = messages.values()
+    by_ts = {row["ts"]: row for row in messages}
+    included = []
+    replies = []
+    replies_by_author = defaultdict(list)
+    totals = Counter()
+    brothers = defaultdict(list)
+    for ts in sorted(by_ts, key=Decimal):
+        row = by_ts[ts]
+        subtype = row.get("subtype")
+        if row.get("service_notice") or subtype in NOTICES | {"slackbot_response"}:
+            continue
+        parent_ts = row.get("thread_ts")
+        if parent_ts:
+            replies.append(message_candidate(row, by_ts.get(parent_ts)))
+            if row.get("user"):
+                replies_by_author[row["user"]].append(row)
+            if not row.get("shared_to_channel") and subtype not in BROADCAST:
+                continue
+        included.append(row)
+        totals.update(reaction_counts(row))
+        if row.get("user"):
+            brothers[row["user"]].append(row)
+    split = None
+    if included:
+        split = (Decimal(included[0]["ts"]) + Decimal(included[-1]["ts"])) / 2
+    video_ids = {asset["id"] for asset in (snapshot.get("manifest") or {}).get("assets", [])
+                 if asset.get("kind") == "slack_file"
+                 and (asset.get("mime_type") or "").startswith("video/")}
+    candidates = {
+        "brother": [brother_candidate(rows, split) for rows in brothers.values()],
+        "message": [message_candidate(row, by_ts.get(row.get("thread_ts")), video_ids)
+                    for row in included],
+        "reply": replies,
+        "reply_omegaluls": [
+            ({"reply_omegaluls": sum(reaction_counts(row)["omegalul"] for row in rows),
+              "messages": len(rows)},
+             {"name": rows[-1].get("name"), "user": user}, Counter())
+            for user, rows in replies_by_author.items()
+        ],
+    }
+    reply_count = sum(bool(row.get("thread_ts")) for row in included)
+    return {
+        "summary": {
+            "messages": len(included),
+            "posts": len(included) - reply_count,
+            "replies": reply_count,
+            "omegaluls": totals["omegalul"],
+            "charlies": totals["zodiac_charlie"],
+            "total_reactions": totals.total(),
+            "redemption_split": (
+                datetime.fromtimestamp(float(split), timezone.utc).isoformat()
+                if split is not None else None
+            ),
+        },
+        "brothers": [
+            dict(details, **{key: serial_score(score) for key, score in metrics.items()
+                             if key != "messages"},
+                 omegaluls=reactions["omegalul"], charlies=reactions["zodiac_charlie"])
+            for metrics, details, reactions in sorted(
+                candidates["brother"], key=lambda candidate: -candidate[2]["omegalul"]
+            )
+        ],
+        "awards": {rule.name: rank(rule, candidates.get(rule.metric, candidates[rule.scope]))
+                   for rule in rules},
+    }
+
+
+def print_award(rule, rows):
+    print(f"\n{rule.name}")
+    if not rows:
+        print("  No qualifying results")
+    for row in rows:
+        score = row["score"]
+        display_score = f"{score:.6g}" if isinstance(score, float) else score
+        if rule.metric == "perfect_play":
+            display_score = f"{score} Charlies"
+        label = row.get("name") or row.get("user") or "Unknown"
+        print(f"  {row['rank']}. {label}  {display_score}")
+        if "messages" in row:
+            count = row["messages"]
+            unit = "shitpost" if count == 1 else "shitposts"
+            print(f"     {count} {unit}")
+        if row.get("date"):
+            print(f"     {row['date']}")
+        if row.get("permalink"):
+            print(f"     {row['permalink']}")
+        if row.get("parent_permalink"):
+            print(f"     Parent: {row['parent_permalink']}")
+        if row.get("text"):
+            print(f"     {' '.join(row['text'].split())}")
+        if row.get("files"):
+            files = ", ".join(file.get("name") or file.get("id", "") for file in row["files"])
+            if files:
+                print(f"     {files}")
+
+
+def run_awards(args):
+    rules = load_rules(args.rules)
+    if args.award:
+        missing = set(args.award) - rules.keys()
+        if missing:
+            raise ArchiveError(f"Unknown award: {', '.join(sorted(missing))}")
+        rules = {name: rules[name] for name in args.award}
+    try:
+        snapshot = json.loads(args.snapshot.read_text())
+        result = calculate(snapshot, rules.values())
+    except (ValueError, KeyError, TypeError, AttributeError, ArithmeticError) as exc:
+        raise ArchiveError(f"Invalid archive snapshot: {exc}") from exc
+    if args.presentation:
+        if args.presentation.exists() and not args.presentation.is_dir():
+            raise ArchiveError("Choose an output directory for the presentation.")
+        try:
+            write_presentation(args.presentation, args.snapshot, snapshot, result, rules.values())
+        except OSError as exc:
+            raise ArchiveError(f"Could not export presentation: {exc}") from exc
+        print(args.presentation.resolve() / "index.html")
+        return
+    if args.json:
+        print(json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False))
+        return
+    summary_labels = {"messages": "Shitposts", "posts": "Root posts",
+                      "replies": "Replies shared to the channel"}
+    for key, value in result["summary"].items():
+        print(f"{summary_labels.get(key, key.replace('_', ' ').capitalize())}: {value}")
+    awards = result["awards"]
+    if not args.interactive:
+        for name, rows in awards.items():
+            print_award(rules[name], rows)
+        return
+    names = list(awards)
+    for number, name in enumerate(names, 1):
+        print(f"{number:2}. {name}")
+    while True:
+        try:
+            selection = input("\nAward number (Enter to exit): ").strip()
+        except EOFError:
+            break
+        if not selection:
+            break
+        if selection.isascii() and selection.isdecimal() and len(selection) <= len(str(len(names))):
+            index = int(selection) - 1
+            if 0 <= index < len(names):
+                name = names[index]
+                print_award(rules[name], awards[name])
+                continue
+        print("Choose a number from the list.")

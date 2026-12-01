@@ -12,6 +12,7 @@ import tomllib
 from zipfile import BadZipFile
 
 from .archive import Archive, ArchiveError, Settings, slack_time, utcnow, write_json
+from .awards import run_awards
 from .collect import bind_workspace, collect_history, collect_threads, start_run
 from .export import VIDEO_RETRIES, build, publish, summarize
 from .legacy import import_archive
@@ -213,12 +214,23 @@ def main(argv=None):
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     parser = argparse.ArgumentParser(
         prog="slack-archiver", description="Capture or resume a semester Slack archive.",
-        epilog="Additional commands: init, import-legacy, check. Run a command with --help for its usage.",
+        epilog="Additional commands: init, import-legacy, check, awards. Run a command with --help for its usage.",
     )
-    if arguments and arguments[0] in {"init", "import-legacy", "check"}:
+    if arguments and arguments[0] in {"init", "import-legacy", "check", "awards"}:
         action = arguments.pop(0)
         parser.prog += f" {action}"
-        if action == "init":
+        if action == "awards":
+            parser.description = "Calculate awards from a saved Slack archive."
+            parser.epilog = None
+            parser.add_argument("snapshot", type=Path, help="Path to archive.json")
+            parser.add_argument("--rules", type=Path, help="TOML award definitions")
+            parser.add_argument("--award", action="append", help="Award name to display (repeatable)")
+            output = parser.add_mutually_exclusive_group()
+            output.add_argument("--json", action="store_true", help="Emit machine-readable results")
+            output.add_argument("--presentation", type=Path, metavar="DIRECTORY",
+                                help="Build a static awards show and stats explorer")
+            output.add_argument("--interactive", action="store_true", help="Browse awards by number")
+        elif action == "init":
             parser.add_argument("directory", help="Archive name under archives/, or an explicit path")
             parser.add_argument("--config", type=Path)
             settings_flags(parser)
@@ -235,7 +247,9 @@ def main(argv=None):
     args = parser.parse_args(arguments)
 
     try:
-        if action == "init":
+        if action == "awards":
+            run_awards(args)
+        elif action == "init":
             settings = settings_from(parser, args, args.config)
             directory = Path(args.directory)
             if "/" not in args.directory:

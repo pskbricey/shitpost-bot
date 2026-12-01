@@ -1,0 +1,122 @@
+# Default award rules, evaluated in the order listed.
+
+[[awards]]
+name = "Most omegaluls"
+scope = "brother"
+metric = "emoji"
+ranks = 3
+emojis = ["omegalul"]
+
+[[awards]]
+name = "Most zodiac Charlies"
+scope = "brother"
+metric = "emoji"
+ranks = 3
+emojis = ["zodiac_charlie"]
+
+[[awards]]
+name = "Perfect Play"
+scope = "brother"
+metric = "perfect_play"
+min_messages = 3
+
+[[awards]]
+name = "Most shitposts"
+scope = "brother"
+metric = "messages"
+ranks = 3
+
+[[awards]]
+name = "Actually Funny"
+scope = "brother"
+metric = "omegaluls_per_message"
+ranks = 3
+min_messages = 3
+
+[[awards]]
+name = "F for Effort"
+scope = "brother"
+metric = "omegaluls_per_message"
+ranks = 3
+min_messages = 2
+order = "asc"
+
+[[awards]]
+name = "GET OUT"
+scope = "brother"
+metric = "charlies_per_shitpost"
+ranks = 3
+min_messages = 2
+
+[[awards]]
+name = "Permaban"
+scope = "brother"
+metric = "permaban"
+ranks = 3
+min_messages = 2
+
+[[awards]]
+name = "Most hits (20+ O)"
+scope = "brother"
+metric = "hits"
+ranks = 3
+
+[[awards]]
+name = "Most C > O shitposts"
+scope = "brother"
+metric = "charlie_dominated"
+ranks = 3
+
+[[awards]]
+name = "Pussy Award"
+scope = "brother"
+metric = "reply_omegaluls"
+ranks = 3
+min_messages = 3
+
+[[awards]]
+name = "Best Video Shitpost"
+scope = "message"
+metric = "video_omegaluls"
+ranks = 3
+
+[[awards]]
+name = "Most reactions on one shitpost"
+scope = "message"
+metric = "total_reactions"
+
+[[awards]]
+name = "Most omegaluls on one shitpost"
+scope = "message"
+metric = "emoji"
+ranks = 3
+emojis = ["omegalul"]
+
+[[awards]]
+name = "Most Charlies on one shitpost"
+scope = "message"
+metric = "emoji"
+ranks = 3
+emojis = ["zodiac_charlie"]
+
+[[awards]]
+name = "One-hit wonder"
+scope = "brother"
+metric = "one_hit_wonder"
+
+[[awards]]
+name = "Redemption arc"
+scope = "brother"
+metric = "redemption"
+min_messages = 4
+
+[[awards]]
+name = "Thread thief"
+scope = "reply"
+metric = "thread_margin"
+
+[[awards]]
+name = "Most Relatable"
+scope = "brother"
+metric = "emoji"
+emojis = ["this_word"]

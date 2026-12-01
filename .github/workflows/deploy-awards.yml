@@ -1,6 +1,11 @@
 name: Deploy awards to GitHub Pages
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - awards-site/**
+      - .github/workflows/deploy-awards.yml
   workflow_dispatch:
 
 permissions:

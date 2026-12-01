@@ -81,8 +81,9 @@ repository root using the same command above with `--presentation awards-site`.
 The export contains chapter stats and Slack posts. Review its contents and
 confirm who can access the repository and Pages site before committing and
 pushing the export and workflow. Under **Settings → Pages**, choose
-**GitHub Actions** as the source, then run **Deploy awards to GitHub Pages**
-from the **Actions** tab.
+**GitHub Actions** as the source. Pushes to `main` that change the export
+or workflow trigger a deployment. You can also run **Deploy awards to
+GitHub Pages** manually from the **Actions** tab.
 
 The JSON includes the semester summary, per-brother metrics, and ranked awards.
 Each shitpost or reply result includes its Slack permalink when available. The string

@@ -32,7 +32,7 @@ class Rule:
 
 
 BROTHER_METRICS = {
-    "total_reactions", "messages", "ratio", "omegaluls_per_message",
+    "total_reactions", "messages", "reacted_messages", "ratio", "omegaluls_per_message",
     "reactions_per_message", "hits", "hit_rate", "charlie_dominated",
     "divisive", "best_message", "replies", "one_hit_wonder", "redemption",
     "approval_share", "emoji", "perfect_play", "reply_omegaluls", "omegaluls_per_reply",
@@ -119,12 +119,14 @@ def divide(numerator, denominator):
 
 def brother_candidate(rows, split):
     reactions = Counter()
+    reacted_messages = 0
     halves = ([], [])
     omegaluls = []
     charlies = []
     for row in rows:
         counts = reaction_counts(row)
         reactions.update(counts)
+        reacted_messages += counts.total() > 0
         score = counts["omegalul"]
         omegaluls.append(score)
         charlies.append(counts["zodiac_charlie"])
@@ -149,7 +151,9 @@ def brother_candidate(rows, split):
         "replies": sum(row.get("reply_count") or 0 for row in rows if not row.get("thread_ts")),
     }
     details = {key: rows[-1].get(key) for key in ("name", "user")}
-    details.update(messages=size, reactions=dict(reactions))
+    details.update(messages=size, reactions=dict(reactions), omegaluls=positive, charlies=negative)
+    if reacted_messages:
+        metrics["reacted_messages"] = reacted_messages
     if positive + negative >= 20:
         metrics["permaban"] = divide(negative, positive)
     if size == 1 and positive > 0:

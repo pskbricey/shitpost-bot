@@ -98,7 +98,8 @@ def write_presentation(output, snapshot_path, snapshot, result, rules):
                  "avatar": include_asset("profile", user),
                  "rank": row["rank"], "score": row["score"]}
         for key in ("redemption_averages", "reply_omegaluls", "parent_omegaluls",
-                    "window_hours", "run_start", "run_end", "messages", "charlie_dominated"):
+                    "window_hours", "run_start", "run_end", "messages", "charlie_dominated",
+                    "omegaluls", "charlies"):
             if key in row:
                 entry[key] = row[key]
         if "run_posts" in row:

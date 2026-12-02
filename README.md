@@ -153,6 +153,12 @@ Each rule has a `name`, `scope`, and `metric`. `ranks` defaults to 1 and
 `brother` awards, `min_messages` defaults to 1. The `emoji` metric sums the
 specified reaction names.
 
+**Spray and Pray** uses the `brother` metric `reacted_messages`: the number of
+channel shitposts that received at least one reaction of any type. Unreacted
+posts and thread-only replies are excluded, and channel-shared replies count
+once. Its top-three podium also shows each person's total Charlies and Omegaluls
+received on channel shitposts. Equal post counts share a place.
+
 Add optional `nominations = 5` to any award to insert a separate nominees slide
 before its podium or winner reveal. It shows up to five eligible users or posts
 in a mixed, equally styled blob, with ranks, scores, score context, and all reaction

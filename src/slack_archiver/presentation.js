@@ -437,6 +437,15 @@ function worstRunSlide(wrap, award, visible, animatedRank) {
   if (previous.childElementCount) wrap.append(previous);
 }
 
+function reactionTotals(rows) {
+  const totals = node("div", "award-reactions");
+  for (const row of rows) {
+    const label = rows.length > 1 ? `${name(row)} · ` : "";
+    totals.append(node("p", "", `${label}${score(row.charlies)} Charlies · ${score(row.omegaluls)} Omegaluls`));
+  }
+  return totals;
+}
+
 function awardSlide(wrap, award, animatedRank) {
   const ranks = ranksFor(award);
   const heading = slideHeading(award.name, award.description || "");
@@ -487,7 +496,8 @@ function awardSlide(wrap, award, animatedRank) {
       const winner = node("section", "winner solo-winner");
       if (row.rank === animatedRank) winner.classList.add("reveal");
       const units = award.metric === "redemption" ? " more O per shitpost"
-        : ["perfect_play", "worst_run"].includes(award.metric) ? " Charlies" : "";
+        : ["perfect_play", "worst_run"].includes(award.metric) ? " Charlies"
+        : award.metric === "reacted_messages" ? " shitposts" : "";
       if (award.rows.length === 1) {
         winner.append(avatar(row), node("strong", "", name(row)));
       } else {
@@ -502,6 +512,7 @@ function awardSlide(wrap, award, animatedRank) {
       winner.append(node("p", "solo-score", `${score(row.score, award.metric)}${units}`));
       const context = scoreContext(row, award.metric);
       if (context) winner.append(node("p", "muted", context));
+      if (award.metric === "reacted_messages") winner.append(reactionTotals(award.rows));
       for (const entry of award.rows) {
         if (entry.run_posts) winner.append(runEvidence(entry));
       }
@@ -529,12 +540,14 @@ function awardSlide(wrap, award, animatedRank) {
     if (shown) {
       const points = score(rows[0].score, award.metric);
       const units = award.metric === "redemption" ? " more O per shitpost"
-        : ["perfect_play", "worst_run"].includes(award.metric) ? " Charlies" : "";
+        : ["perfect_play", "worst_run"].includes(award.metric) ? " Charlies"
+        : award.metric === "reacted_messages" ? " shitposts" : "";
       const count = rows.length > 1 ? ` · ${rows.length} tied` : "";
       base.textContent = `${points}${units}${count}`;
     }
     place.append(base);
     if (shown) {
+      if (award.metric === "reacted_messages") place.append(reactionTotals(rows));
       for (const row of rows) {
         if (row.run_posts) place.append(runEvidence(row));
       }

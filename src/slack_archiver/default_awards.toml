@@ -17,6 +17,13 @@ ranks = 3
 emojis = ["zodiac_charlie"]
 
 [[awards]]
+name = "Spray and Pray"
+description = "Most shitposts with at least one reaction"
+scope = "brother"
+metric = "reacted_messages"
+ranks = 3
+
+[[awards]]
 name = "Perfect Play"
 description = "Zero Charlies · 3+ shitposts"
 scope = "brother"

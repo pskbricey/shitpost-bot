@@ -15,7 +15,7 @@ try {
   throw error;
 }
 const { brothers, assets, period, captured, summary, timezone } = data;
-const awards = data.awards.filter(award => !["Most omegaluls", "Most zodiac Charlies", "Most shitposts"].includes(award.name)).flatMap(award => award.nominations
+const awards = data.awards.flatMap(award => award.nominations
   ? [{ ...award, nominationSlide: true }, award] : [award]);
 let statsTab = "leaderboards";
 const announcement = document.getElementById("announcement");

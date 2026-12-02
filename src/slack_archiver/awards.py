@@ -1,7 +1,7 @@
 """Calculate awards from a canonical archive snapshot."""
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from decimal import Decimal
 from fractions import Fraction
@@ -26,6 +26,9 @@ class Rule:
     order: str = "desc"
     emojis: tuple[str, ...] = ()
     description: str = ""
+    post_ids: tuple[str, ...] = ()
+    window_hours: int | None = None
+    nominations: int | None = None
 
 
 BROTHER_METRICS = {
@@ -33,12 +36,12 @@ BROTHER_METRICS = {
     "reactions_per_message", "hits", "hit_rate", "charlie_dominated",
     "divisive", "best_message", "replies", "one_hit_wonder", "redemption",
     "approval_share", "emoji", "perfect_play", "reply_omegaluls", "omegaluls_per_reply",
-    "charlies_per_shitpost", "permaban",
+    "charlies_per_shitpost", "permaban", "worst_run",
 }
 METRICS = {
     "brother": BROTHER_METRICS,
-    "message": {"total_reactions", "emoji", "replies", "video_omegaluls"},
-    "reply": {"thread_margin", "total_reactions", "emoji"},
+    "message": {"total_reactions", "emoji", "replies", "video_omegaluls", "manual"},
+    "reply": {"thread_margin", "total_reactions", "emoji", "manual"},
 }
 
 def load_rules(path):
@@ -66,13 +69,30 @@ def read_rules(path):
                 raise ValueError("description must be a string")
             if rule.metric not in METRICS.get(rule.scope, ()):
                 raise ValueError("invalid scope or metric")
+            if (not isinstance(rule.post_ids, (list, tuple))
+                    or any(not isinstance(ts, str) or not ts.strip() for ts in rule.post_ids)
+                    or len(set(rule.post_ids)) != len(rule.post_ids)):
+                raise ValueError("post_ids must be a list of unique, nonempty string IDs")
+            if "post_ids" in entry and (not rule.post_ids or rule.scope == "brother"):
+                raise ValueError("post_ids requires a nonempty list and message or reply scope")
+            if rule.metric == "manual" and (not rule.post_ids or rule.order != "desc"):
+                raise ValueError("manual requires post_ids in winner-first order and order = desc")
             if type(rule.ranks) is not int or rule.ranks < 1:
                 raise ValueError("ranks must be a positive integer")
+            if rule.nominations is not None and (type(rule.nominations) is not int or rule.nominations < 1):
+                raise ValueError("nominations must be a positive integer")
             if (type(rule.min_messages) is not int or rule.min_messages < 1
                     or (rule.scope != "brother" and rule.min_messages != 1)):
                 raise ValueError("min_messages must be a positive integer for brother awards")
             if rule.order not in ("asc", "desc"):
                 raise ValueError("order must be asc or desc")
+            if rule.metric == "worst_run":
+                if type(rule.window_hours) is not int or rule.window_hours < 1:
+                    raise ValueError("worst_run requires a positive integer window_hours")
+                if rule.order != "desc":
+                    raise ValueError("worst_run requires order = desc")
+            elif rule.window_hours is not None:
+                raise ValueError("window_hours is only supported for worst_run")
             if not isinstance(rule.emojis, (list, tuple)) or any(
                 not isinstance(emoji, str) or not emoji.strip() for emoji in rule.emojis
             ):
@@ -160,7 +180,55 @@ def message_candidate(row, parent=None, video_ids=()):
     return metrics, details, reactions
 
 
+def worst_run_candidates(brothers, rule):
+    """Keep each author's highest-Charlie rolling window, including both endpoints.
+
+    Counts are final captured reactions grouped by post time. Equal windows keep
+    the earliest start. min_messages applies to the window, not the semester.
+    """
+    duration = Decimal(rule.window_hours) * 3600
+    candidates = []
+    for rows in brothers.values():
+        right = 0
+        total = 0
+        best = None
+        for left, first in enumerate(rows):
+            while right < len(rows) and Decimal(rows[right]["ts"]) - Decimal(first["ts"]) <= duration:
+                total += reaction_counts(rows[right])["zodiac_charlie"]
+                right += 1
+            if right - left >= rule.min_messages and total > 0 and (best is None or total > best[0]):
+                best = (total, left, right)
+            total -= reaction_counts(first)["zodiac_charlie"]
+        if best is None:
+            continue
+        total, left, right = best
+        run = rows[left:right]
+        details = {key: run[-1].get(key) for key in ("name", "user")}
+        details.update(
+            messages=len(run), window_hours=rule.window_hours,
+            run_start=run[0]["ts"], run_end=run[-1]["ts"],
+            charlie_dominated=sum(reaction_counts(row)["zodiac_charlie"] >
+                                 reaction_counts(row)["omegalul"] for row in run),
+            run_posts=[dict(message_details(row),
+                            charlies=reaction_counts(row)["zodiac_charlie"],
+                            omegaluls=reaction_counts(row)["omegalul"]) for row in run],
+        )
+        candidates.append(({"worst_run": total, "messages": len(run)}, details, Counter()))
+    return candidates
+
+
 def rank(rule, candidates):
+    if rule.post_ids:
+        by_id = {candidate[1]["ts"]: candidate for candidate in candidates}
+        missing = [ts for ts in rule.post_ids if ts not in by_id]
+        if missing:
+            raise ArchiveError(f"{rule.name}: unknown or ineligible {rule.scope} post_ids: {', '.join(missing)}")
+        candidates = [by_id[ts] for ts in rule.post_ids]
+    if rule.metric == "manual":
+        if rule.nominations is not None:
+            candidates = candidates[:rule.ranks]
+        return [dict(details, rank=index, score=None)
+                for index, (_, details, _) in enumerate(candidates, 1)]
     scored = []
     for metrics, details, reactions in candidates:
         if metrics.get("messages", 1) < rule.min_messages:
@@ -233,6 +301,12 @@ def calculate(snapshot, rules):
         ],
     }
     candidates["omegaluls_per_reply"] = candidates["reply_omegaluls"]
+    rules = list(rules)
+    award_candidates = {
+        rule.name: worst_run_candidates(brothers, rule) if rule.metric == "worst_run"
+        else candidates.get(rule.metric, candidates[rule.scope])
+        for rule in rules
+    }
     reply_count = sum(bool(row.get("thread_ts")) for row in included)
     return {
         "summary": {
@@ -255,7 +329,9 @@ def calculate(snapshot, rules):
                 candidates["brother"], key=lambda candidate: -candidate[2]["omegalul"]
             )
         ],
-        "awards": {rule.name: rank(rule, candidates.get(rule.metric, candidates[rule.scope]))
+        "nominations": {rule.name: rank(replace(rule, ranks=rule.nominations), award_candidates[rule.name])[:rule.nominations]
+                        for rule in rules if rule.nominations is not None},
+        "awards": {rule.name: rank(rule, award_candidates[rule.name])
                    for rule in rules},
     }
 
@@ -270,11 +346,17 @@ def print_award(rule, rows):
         if rule.metric == "perfect_play":
             display_score = f"{score} Charlies"
         label = row.get("name") or row.get("user") or "Unknown"
-        print(f"  {row['rank']}. {label}  {display_score}")
+        print(f"  {row['rank']}. {label}" + (f"  {display_score}" if score is not None else ""))
         if "messages" in row:
             count = row["messages"]
             unit = "shitpost" if count == 1 else "shitposts"
             print(f"     {count} {unit}")
+        if "run_posts" in row:
+            print(f"     {row['window_hours']}h window · {row['charlie_dominated']} Charlie-dominated shitposts")
+            for post in row["run_posts"]:
+                print(f"     {post.get('date') or post['ts']} · {post['charlies']} C / {post['omegaluls']} O")
+                if post.get("permalink"):
+                    print(f"       {post['permalink']}")
         if row.get("date"):
             print(f"     {row['date']}")
         if row.get("permalink"):

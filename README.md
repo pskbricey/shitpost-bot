@@ -153,6 +153,20 @@ Each rule has a `name`, `scope`, and `metric`. `ranks` defaults to 1 and
 `brother` awards, `min_messages` defaults to 1. The `emoji` metric sums the
 specified reaction names.
 
+Add optional `nominations = 5` to any award to insert a separate nominees slide
+before its podium or winner reveal. It shows up to five eligible users or posts
+in a mixed, equally styled blob, with ranks, scores, score context, and all reaction
+counts hidden so the audience can guess. Advancing removes the nominees and opens
+the usual reveal. Omitting `nominations` preserves the existing show.
+The number must be a positive integer. Nominees use the award's ordering, filters,
+and eligibility rules; `ranks` still controls only the podium. The nominee count
+is an entry count, with cutoff ties resolved in archive order (or `post_ids` order
+when supplied). Manual awards use the first N selected posts. With nominations
+enabled, `ranks` controls how many of those posts receive places (default 1).
+For example, `nominations = 5` and `ranks = 3` shows five nominees followed by
+three winners, using the winner-first `post_ids` order.
+
+
 | Scope | Metrics |
 | --- | --- |
 | `brother` | `emoji`, `total_reactions`, `messages`, `ratio`, `approval_share`, `omegaluls_per_message`, `reactions_per_message`, `hits`, `hit_rate`, `charlie_dominated`, `divisive`, `best_message`, `replies`, `reply_omegaluls`, `omegaluls_per_reply`, `charlies_per_shitpost`, `permaban`, `one_hit_wonder`, `redemption`, `perfect_play` |

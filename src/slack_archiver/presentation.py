@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from .archive import atomic_file, valid_receipt
+from .archive import ArchiveError, atomic_file, valid_receipt
 from .media import attached_file_ids, links_in, url_key
 from .collect import BROADCAST, NOTICES, is_deleted_placeholder
 
@@ -97,9 +97,14 @@ def write_presentation(output, snapshot_path, snapshot, result, rules):
         entry = {"name": row.get("name") or user or "Unknown", "user": user,
                  "avatar": include_asset("profile", user),
                  "rank": row["rank"], "score": row["score"]}
-        for key in ("redemption_averages", "reply_omegaluls", "parent_omegaluls"):
+        for key in ("redemption_averages", "reply_omegaluls", "parent_omegaluls",
+                    "window_hours", "run_start", "run_end", "messages", "charlie_dominated"):
             if key in row:
                 entry[key] = row[key]
+        if "run_posts" in row:
+            entry["run_posts"] = [dict(show_row(dict(post, rank=index, score=post["charlies"])),
+                                       charlies=post["charlies"], omegaluls=post["omegaluls"])
+                                  for index, post in enumerate(row["run_posts"], 1)]
         if "ts" in row:
             source = by_ts[row["ts"]]
             _, embedded = links_in(source)
@@ -134,8 +139,13 @@ def write_presentation(output, snapshot_path, snapshot, result, rules):
         "activity": activity_posts(snapshot),
         "brothers": [dict(row, avatar=include_asset("profile", row["user"])) for row in result["brothers"]],
         "awards": [{"name": rule.name, "description": rule.description,
+                    "nominations": rule.nominations,
+                    "nominees": [show_row(row) for row in sorted(
+                        result.get("nominations", {}).get(rule.name, []),
+                        key=lambda row: sha256(f'{rule.name}:{row.get("ts") or row.get("user")}'.encode()).digest())],
                     "scope": rule.scope, "metric": rule.metric,
                     "emojis": rule.emojis, "order": rule.order, "min_messages": rule.min_messages,
+                    "window_hours": rule.window_hours,
                     "rows": [show_row(row) for row in result["awards"][rule.name]]}
                    for rule in rules],
         "assets": assets,

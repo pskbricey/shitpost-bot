@@ -15,7 +15,8 @@ try {
   throw error;
 }
 const { brothers, assets, period, captured, summary, timezone } = data;
-const awards = data.awards.filter(award => !["Most omegaluls", "Most zodiac Charlies", "Most shitposts"].includes(award.name));
+const awards = data.awards.filter(award => !["Most omegaluls", "Most zodiac Charlies", "Most shitposts"].includes(award.name)).flatMap(award => award.nominations
+  ? [{ ...award, nominationSlide: true }, award] : [award]);
 let statsTab = "leaderboards";
 const announcement = document.getElementById("announcement");
 const controls = document.getElementById("controls");
@@ -181,6 +182,11 @@ function captionNodes(text) {
 }
 
 function scoreContext(row, metric) {
+  if (metric === "worst_run") {
+    const format = new Intl.DateTimeFormat(undefined, {timeZone: data.timezone,
+      month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
+    return `${row.messages} shitposts · ${row.charlie_dominated} with more Charlies than Omegaluls · ${format.format(Number(row.run_start) * 1000)} – ${format.format(Number(row.run_end) * 1000)}`;
+  }
   if (metric === "thread_margin") {
     return `${score(row.reply_omegaluls)} Omegaluls on the reply vs. ${score(row.parent_omegaluls)} on the parent post`;
   }
@@ -191,17 +197,31 @@ function scoreContext(row, metric) {
   return "";
 }
 
+function runEvidence(row) {
+  const details = node("details", "run-evidence");
+  details.append(node("summary", "", `${name(row)} · view ${row.messages} shitposts`));
+  details.append(node("p", "muted", scoreContext(row, "worst_run")));
+  for (const post of row.run_posts || []) {
+    const item = node("p");
+    const label = `${post.charlies} C / ${post.omegaluls} O · ${post.message.caption || "[attachment]"}`;
+    item.append(post.message.permalink ? slackLink(post.message.permalink, label) : document.createTextNode(label));
+    details.append(item);
+  }
+  return details;
+}
+
 function slideHeading(title, description) {
   const heading = node("div", "slide-heading");
   heading.append(node("h1", "", title), node("p", "slide-subtitle", description));
   return heading;
 }
 
-function postCard(row, metric) {
+function postCard(row, metric, blind = false) {
   const message = row.message;
   const card = node("article", "post");
-  const units = { thread_margin: " more Omegaluls", video_omegaluls: " Omegaluls" };
-  card.append(node("div", "post-rank", `${score(row.score, metric)}${units[metric] || ""}`));
+  const units = { thread_margin: " more Omegaluls", video_omegaluls: " Omegaluls", worst_run_post: " Charlies" };
+  if (!blind) card.append(node("div", "post-rank", metric === "manual"
+    ? `#${row.rank}` : `${score(row.score, metric)}${units[metric] || ""}`));
   const body = node("div", "post-body");
   const author = node("div", "author");
   const byline = node("div");
@@ -210,7 +230,7 @@ function postCard(row, metric) {
   byline.append(node("small", "", message.is_reply ? `Thread reply · ${date}` : date));
   author.append(avatar(row), byline);
   body.append(author);
-  const context = scoreContext(row, metric);
+  const context = blind ? "" : scoreContext(row, metric);
   if (context) body.append(node("p", "post-meta", context));
   if (message.caption) body.append(captionNodes(message.caption));
   const attachments = node("div", message.images.length === 2 ? "attachments paired" : "attachments");
@@ -231,7 +251,7 @@ function postCard(row, metric) {
   if (attachments.childElementCount) body.append(attachments);
   const reactions = node("div", "reactions");
   const extraReactions = node("div", "reactions");
-  message.reactions.forEach((reaction, index) => {
+  (blind ? [] : message.reactions).forEach((reaction, index) => {
     const chip = node("span", "reaction");
     chip.append(emoji(reaction.name, reaction.image), node("span", "", score(reaction.count)));
     (index < 8 ? reactions : extraReactions).append(chip);
@@ -247,29 +267,36 @@ function postCard(row, metric) {
 }
 
 function ranksFor(award) {
+  if (award.nominationSlide) return [];
   return [...new Set(award.rows.map(row => row.rank))].sort((a, b) => b - a);
 }
 
 const cloudCleanups = [];
 
 function winnersCloud(rows, animate) {
-  const cloud = node("div", "winner-cloud");
-  cloud.setAttribute("role", "list");
-  cloud.setAttribute("aria-label", "Winners");
-  for (const row of rows) {
+  const cards = rows.map(row => {
     const winner = node("div", "tie-person");
     winner.setAttribute("role", "listitem");
     winner.append(avatar(row), node("strong", "", name(row)));
-    cloud.append(winner);
-  }
+    return winner;
+  });
+  return packedCloud(cards, animate, "winner-cloud", "Winners");
+}
+
+function packedCloud(cards, animate, className, label, ordered = false) {
+  const cloud = node("div", className);
+  cloud.setAttribute("role", "list");
+  cloud.setAttribute("aria-label", label);
+  cloud.append(...cards);
 
   let frame;
-  let previousWidth;
+  let previousSize;
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const observer = new ResizeObserver(() => {
     const width = cloud.clientWidth;
-    if (!width || width === previousWidth) return;
-    previousWidth = width;
+    const size = `${width}:${cards.map(card => `${card.offsetWidth},${card.offsetHeight}`).join(";")}`;
+    if (!width || size === previousSize) return;
+    previousSize = size;
     cancelAnimationFrame(frame);
     const gap = 7;
     const padding = 12;
@@ -298,7 +325,8 @@ function winnersCloud(rows, animate) {
       const slack = width - row.width;
       let x = slack * (.5 + Math.sin(index * 2.4) * .22);
       for (const body of row.bodies) {
-        Object.assign(body, { x, y: y + (row.height - body.height) / 2 });
+        Object.assign(body, { x, y: y + (row.height - body.height) / 2,
+          anchorX: x, anchorY: y + (row.height - body.height) / 2 });
         x += body.width + gap;
       }
       y += row.height + gap;
@@ -316,8 +344,8 @@ function winnersCloud(rows, animate) {
     // impulse let the cluster settle asymmetrically without overlapping names.
     function step(tick) {
       for (const body of bodies) {
-        const targetX = (width - body.width) / 2 + Math.cos(body.phase) * width * .22;
-        const targetY = (height - body.height) / 2 + Math.sin(body.phase) * height * .27;
+        const targetX = ordered ? body.anchorX : (width - body.width) / 2 + Math.cos(body.phase) * width * .22;
+        const targetY = ordered ? body.anchorY : (height - body.height) / 2 + Math.sin(body.phase) * height * .27;
         const ripple = Math.sin(tick * .24 + body.phase) * Math.exp(-tick / 16);
         body.vx = (body.vx + (targetX - body.x) * .023 + ripple * .85) * .81;
         body.vy = (body.vy + (targetY - body.y) * .023 - ripple * 1.3) * .81;
@@ -358,11 +386,60 @@ function winnersCloud(rows, animate) {
     animate = false;
   });
   observer.observe(cloud);
+  for (const card of cards) observer.observe(card);
   cloudCleanups.push(() => {
     observer.disconnect();
     cancelAnimationFrame(frame);
   });
   return cloud;
+}
+
+function nominationSlide(wrap, award) {
+  wrap.classList.add("nomination-slide");
+  wrap.append(slideHeading(award.name, "Nominees · Who’s your pick?"));
+  const rows = award.nominees || [];
+  if (!rows.length) {
+    wrap.append(node("p", "muted", "No qualifying nominees."));
+    return;
+  }
+  const cloud = award.scope === "brother" ? winnersCloud(rows, true)
+    : packedCloud(rows.map(row => postCard(row, award.metric, true)), true, "run-cloud", "Nominees");
+  cloud.classList.add("nomination-cloud");
+  cloud.setAttribute("aria-label", "Nominees");
+  wrap.append(cloud);
+}
+
+function worstRunSlide(wrap, award, visible, animatedRank) {
+  wrap.classList.add("run-slide");
+  if (!visible.length) {
+    wrap.append(node("p", "run-intro muted", "Three bad runs. Every shitpost. Reveal third place to begin."));
+    return;
+  }
+  const featuredRank = visible[0];
+  for (const row of award.rows.filter(row => row.rank === featuredRank)) {
+    const group = node("section", "run-feature");
+    const header = node("div", "run-winner");
+    header.append(avatar(row), node("strong", "", `#${row.rank} · ${name(row)}`),
+      node("span", "run-total", `${score(row.score)} Charlies`));
+    group.append(header, node("p", "muted run-context", scoreContext(row, "worst_run")));
+    const cards = row.run_posts.map((post, index) => {
+      const card = postCard(post, "worst_run_post");
+      card.querySelector(".post-rank").prepend(`${index + 1} / ${row.run_posts.length} · `);
+      card.setAttribute("role", "listitem");
+      card.setAttribute("aria-label", `Shitpost ${index + 1} of ${row.run_posts.length}`);
+      return card;
+    });
+    group.append(packedCloud(cards, featuredRank === animatedRank, "run-cloud", `${name(row)}'s worst run`, true));
+    wrap.append(group);
+  }
+  const previous = node("div", "run-previous");
+  for (const row of award.rows.filter(row => visible.includes(row.rank) && row.rank !== featuredRank)) {
+    const place = node("div", `run-place rank-${row.rank}`);
+    place.append(avatar(row), node("strong", "", `#${row.rank} · ${name(row)}`),
+      node("span", "", `${score(row.score)} Charlies · ${row.messages} shitposts`));
+    previous.append(place);
+  }
+  if (previous.childElementCount) wrap.append(previous);
 }
 
 function awardSlide(wrap, award, animatedRank) {
@@ -374,6 +451,10 @@ function awardSlide(wrap, award, animatedRank) {
     return;
   }
   const visible = ranks.slice(0, revealed).reverse();
+  if (award.metric === "worst_run") {
+    worstRunSlide(wrap, award, visible, animatedRank);
+    return;
+  }
   if (award.scope !== "brother") {
     wrap.classList.add("post-slide");
     heading.classList.add("post-title");
@@ -411,7 +492,7 @@ function awardSlide(wrap, award, animatedRank) {
       const winner = node("section", "winner solo-winner");
       if (row.rank === animatedRank) winner.classList.add("reveal");
       const units = award.metric === "redemption" ? " more O per shitpost"
-        : award.metric === "perfect_play" ? " Charlies" : "";
+        : ["perfect_play", "worst_run"].includes(award.metric) ? " Charlies" : "";
       if (award.rows.length === 1) {
         winner.append(avatar(row), node("strong", "", name(row)));
       } else {
@@ -426,6 +507,9 @@ function awardSlide(wrap, award, animatedRank) {
       winner.append(node("p", "solo-score", `${score(row.score, award.metric)}${units}`));
       const context = scoreContext(row, award.metric);
       if (context) winner.append(node("p", "muted", context));
+      for (const entry of award.rows) {
+        if (entry.run_posts) winner.append(runEvidence(entry));
+      }
       wrap.append(winner);
     }
     return;
@@ -450,11 +534,16 @@ function awardSlide(wrap, award, animatedRank) {
     if (shown) {
       const points = score(rows[0].score, award.metric);
       const units = award.metric === "redemption" ? " more O per shitpost"
-        : award.metric === "perfect_play" ? " Charlies" : "";
+        : ["perfect_play", "worst_run"].includes(award.metric) ? " Charlies" : "";
       const count = rows.length > 1 ? ` · ${rows.length} tied` : "";
       base.textContent = `${points}${units}${count}`;
     }
     place.append(base);
+    if (shown) {
+      for (const row of rows) {
+        if (row.run_posts) place.append(runEvidence(row));
+      }
+    }
     podium.append(place);
   }
   wrap.append(podium);
@@ -1196,8 +1285,12 @@ function fitPostSlide(wrap) {
   window.addEventListener("resize", fit);
   wrap.addEventListener("load", fit, true);
   wrap.addEventListener("loadedmetadata", fit, true);
+  const cloud = wrap.querySelector(".nomination-cloud");
+  const observer = cloud && new ResizeObserver(fit);
+  if (observer) observer.observe(cloud);
   document.fonts.addEventListener("loadingdone", fit);
   cloudCleanups.push(() => {
+    observer?.disconnect();
     window.removeEventListener("resize", fit);
     document.fonts.removeEventListener("loadingdone", fit);
   });
@@ -1214,6 +1307,7 @@ function render(animatedRank) {
     else if (statsTab === "calendar") channelCalendar(wrap);
     else explorer(wrap);
   }
+  else if (award?.nominationSlide) nominationSlide(wrap, award);
   else if (award) awardSlide(wrap, award, animatedRank);
   else intro(wrap);
   const movePosts = animatedRank && wrap.classList.contains("post-slide")
@@ -1234,11 +1328,11 @@ function render(animatedRank) {
   let revealLabel = `Reveal #${ranks[revealed]}`;
   if (award && ranks.length === 1 && award.rows.length > 1) revealLabel = "Reveal winners";
   else if (award?.rows.length === 1) revealLabel = "Reveal winner";
-  const nextLabel = ranks[revealed] ? revealLabel
+  const nextLabel = award?.nominationSlide ? "Show podium" : ranks[revealed] ? revealLabel
     : slide === awards.length ? "Explore stats" : slide === 0 ? "Start show" : "Next award";
   next.setAttribute("aria-label", nextLabel);
   next.title = nextLabel;
-  if (wrap.querySelector(".post-list")) fitPostSlide(wrap);
+  if (wrap.querySelector(".post-list") || wrap.classList.contains("nomination-slide")) fitPostSlide(wrap);
   if (movePosts) {
     if (previousTitle) springToLayout(wrap.querySelector(".post-title"), previousTitle);
     for (const slot of wrap.querySelectorAll(".post-slot")) {
@@ -1290,11 +1384,14 @@ for (const [scope, label] of [["brother", "Brother awards"], ["message", "Post a
   const group = node("optgroup");
   group.label = label;
   awards.forEach((award, index) => {
-    if (award.scope === scope) group.append(new Option(award.name, index + 1));
+    if (award.scope === scope) group.append(new Option(award.name + (award.nominationSlide ? " · Nominees" : ""), index + 1));
   });
   if (group.childElementCount) jump.append(group);
 }
-jump.addEventListener("change", () => goTo(Number(jump.value)));
+jump.addEventListener("change", () => {
+  goTo(Number(jump.value));
+  stage.focus();
+});
 next.addEventListener("click", advance);
 back.addEventListener("click", () => {
   if (slide > 0) {

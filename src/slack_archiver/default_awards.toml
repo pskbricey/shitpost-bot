@@ -245,3 +245,10 @@ description = "Most Charlies"
 scope = "message"
 metric = "emoji"
 emojis = ["zodiac_charlie"]
+
+[[awards]]
+name = "Top 3 Elo"
+description = "Elo = 1,000 + 100 × (O − 2C) / (P + 15) · O = Omegaluls · C = Charlies · P = shitposts"
+scope = "brother"
+metric = "elo"
+ranks = 3

@@ -496,7 +496,7 @@ const replayMetrics = [
   ["omegaluls_per_message", "Omegaluls per shitpost"], ["hits", "Hits (20+ O)"], ["hit_rate", "Hit rate"],
 ];
 const rateMetrics = new Set(["ratio", "omegaluls_per_message", "hit_rate"]);
-const lineColors = ["#bb2040", "#1664b0", "#08795b", "#8649a8", "#a45a00"];
+const lineColors = ["#ff79b7", "#79bbff", "#6de0bb", "#c5a0ff", "#ffce57"];
 let replayMetric = "omegaluls";
 let replayMinimum = 1;
 let replayIndex = Math.max(0, seasonDays.length - 1);

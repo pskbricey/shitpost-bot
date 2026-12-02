@@ -147,8 +147,9 @@ meter{width:100%;height:.65rem;grid-column:1/-1;accent-color:var(--ruby)}
 .podium{margin-top:1rem;max-width:46rem}
 .base{padding:.5rem;text-align:center;align-content:center;line-height:1.15}
 .winner-cloud{position:relative;width:100%;min-width:0;margin:.5rem 0;overflow:hidden}
-.nomination-slide{flex:none}
-.nomination-cloud.winner-cloud{max-width:64rem;margin:2rem auto}
+main:has(.nomination-slide){padding-inline:clamp(1rem,2vw,2rem)}
+.nomination-slide{flex:none;width:100%;max-width:none}
+.nomination-cloud.winner-cloud{max-width:none;margin:2rem auto}
 .nomination-cloud.winner-cloud .tie-person{padding:.8rem 1.1rem;font-size:1.25rem}
 .nomination-cloud.winner-cloud .avatar{width:3rem;height:3rem}
 .winner-cloud .tie-person{position:absolute;top:0;left:0;width:max-content;max-width:100%;display:flex;align-items:center;gap:.45rem;padding:.4rem .65rem;border:2px solid var(--outline);background:var(--pink);font-size:.9rem;line-height:1.15;overflow-wrap:anywhere}
@@ -195,6 +196,9 @@ meter{width:100%;height:.65rem;grid-column:1/-1;accent-color:var(--ruby)}
 .stats tbody th{font-weight:550}
 .stats td{font-weight:750;font-variant-numeric:tabular-nums;vertical-align:top}
 .stats meter{display:block}
+.pc-share-toggle{display:flex;align-items:center;gap:.5rem;margin:0 0 1rem;cursor:pointer;font-weight:650}
+.pc-share-toggle input{accent-color:var(--ruby);width:1.1rem;height:1.1rem}
+.pc-share{display:block;font-weight:400;font-size:.85rem;margin-top:.25rem}
 @media(max-width:35rem){
   footer{flex-wrap:nowrap;font-size:.85rem;gap:.3rem}
   footer .nav{flex-wrap:nowrap}
@@ -215,7 +219,7 @@ meter{width:100%;height:.65rem;grid-column:1/-1;accent-color:var(--ruby)}
 .pledge-chart svg [tabindex]:hover, .pledge-chart svg [tabindex]:focus { filter:brightness(1.15); outline:none; stroke:var(--ink); stroke-width:3; }
 .pledge-tooltip { position:absolute; z-index:5; max-width:calc(100% - 24px); padding:.6rem .8rem; background:var(--ink); color:var(--paper); font-size:.9rem; font-weight:700; pointer-events:none; border-radius:4px; box-shadow:0 3px 12px #0003; }
 .pledge-chart figcaption { font-weight:800; font-size:1.2rem; }
-.pledge-chart svg { display:block; width:min(100%,240px); margin:1rem auto; }
+.pledge-chart svg { display:block; width:100%; max-width:440px; margin:1rem auto; }
 .pledge-legend { list-style:none; padding:0; margin:0; font-size:.85rem; }
 .pledge-legend li { display:grid; grid-template-columns:12px 1fr auto auto; gap:.5rem; align-items:center; margin:.5rem 0; }
 .pledge-swatch { width:12px; height:12px; border-radius:50%; }
@@ -292,9 +296,16 @@ main:has(.explorer){padding:2rem clamp(1rem,3vw,3rem)}
 .calendar-count{justify-self:end;font:400 .875rem var(--mono)}
 .calendar-outside{color:#8a838b;padding:.4rem;font-size:.9rem;min-height:3.5rem;background:repeating-linear-gradient(-45deg,transparent 0 5px,#20181c09 5px 6px)}
 .calendar-detail{scroll-margin-top:1rem}
-.calendar-feed{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin-top:1.25rem;align-items:start}
+.calendar-feed{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;margin-top:1.25rem;align-items:start;max-height:70vh;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:.35rem}
+.calendar-feed:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .calendar-post{min-width:0;padding:1rem;border:2px solid var(--outline);background:var(--paper)}
-.calendar-post .caption{max-height:16rem;overflow:auto}
+.calendar-post .caption{max-height:none;overflow:visible}
+.calendar-attachment{margin:0;min-width:0}
+.calendar-attachment .attachment{width:auto;max-width:100%;height:auto;max-height:none;object-fit:contain}
+.calendar-attachment video.attachment{max-height:65vh}
+.calendar-attachment figcaption{font-size:.8rem;margin-top:.3rem;overflow-wrap:anywhere}
+.calendar-preview{margin:.75rem 0;padding:.5rem 1rem;border-left:3px solid var(--muted);overflow-wrap:anywhere}
+.calendar-preview small{display:block;margin-top:.4rem}
 .calendar-post .post-meta{font-size:.9rem}
 .calendar-post a{font-weight:700}
 @media(max-width:650px){
@@ -351,3 +362,20 @@ button.primary{color:var(--outline);border-color:var(--outline)}
 .calendar-day[aria-pressed="true"]{outline-color:var(--gold)}
 .calendar-outside{color:#aa94bb;background:repeating-linear-gradient(-45deg,transparent 0 5px,#c9bde80a 5px 6px)}
 .replay-legend .legend-entry{border-bottom-color:#503661}
+
+/* Data-driven one-page awards, with ordinary post cards and no podium. */
+.showcase-slide{width:100%}
+.showcase-grid{width:100%;margin-inline:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.2rem}
+.showcase-panel{min-width:0;padding:1.2rem;background:var(--panel);border:var(--border);box-shadow:var(--shadow)}
+.showcase-panel h2{font:400 clamp(1.1rem,2vw,1.65rem)/1.15 var(--display);color:var(--gold)}
+.showcase-panel>.muted{font-size:.85rem}
+.showcase-person{display:flex;align-items:center;gap:1rem;margin-top:1rem}
+.showcase-person .avatar{flex-shrink:0;width:4rem;height:4rem}
+.showcase-score{font:400 2rem/1.2 var(--display);color:var(--pink);margin:.3rem 0}
+.showcase-panel .post{margin-top:1rem;display:block}
+.showcase-panel .post-body{min-width:0;padding:1rem}
+.showcase-panel .attachments{max-height:none}
+.showcase-panel .attachment{max-height:19rem;object-fit:contain}
+.showcase-panel .caption{font-size:1rem}
+.showcase-tie{font:700 .75rem var(--mono);color:var(--pink)}
+@media(max-width:680px){.showcase-grid{grid-template-columns:1fr}}

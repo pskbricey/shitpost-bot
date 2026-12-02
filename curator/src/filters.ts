@@ -1,4 +1,4 @@
-import type { Filters, Post } from "./types";
+import type { Filters, Group, Post } from "./types";
 export const initialFilters: Filters = {
   search: "",
   user: "",
@@ -10,13 +10,16 @@ export const initialFilters: Filters = {
   charlie: "",
   reaction: "",
   media: "",
+  tags: "",
   sort: "oldest",
 };
 export function filterPosts<T extends Post>(
   posts: T[],
   filters: Filters,
   timezone: string,
+  groups: Group[] = [],
 ) {
+  const taggedIds = new Set(groups.flatMap((group) => group.posts));
   const clock = new Intl.DateTimeFormat("en-GB", {
     timeZone: timezone,
     hour: "2-digit",
@@ -34,6 +37,7 @@ export function filterPosts<T extends Post>(
           : (!filters.timeStart || time >= filters.timeStart) &&
             (!filters.timeEnd || time <= filters.timeEnd);
       return (
+        (!filters.tags || (!("event_type" in p) && !taggedIds.has(p.ts))) &&
         (!filters.search ||
           `${p.text} ${p.name}`
             .toLowerCase()

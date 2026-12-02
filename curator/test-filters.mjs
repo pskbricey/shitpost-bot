@@ -67,6 +67,29 @@ const event = {
 };
 assert.deepEqual(run({ sort: "oldest" }, [event, posts[0]]), [posts[0], event]);
 assert.deepEqual(run({ sort: "newest" }, [posts[0], event]), [event, posts[0]]);
+const groups = [{ id: "g", name: "Favorites", posts: [posts[0].ts] }];
+assert.deepEqual(
+  filterPosts(
+    [posts[0], event, posts[1]],
+    { ...initialFilters, tags: "untagged" },
+    "UTC",
+    groups,
+  ),
+  [posts[1]],
+);
+assert.deepEqual(
+  filterPosts(
+    posts,
+    { ...initialFilters, tags: "untagged", search: "first" },
+    "UTC",
+    groups,
+  ),
+  [],
+);
+assert.deepEqual(
+  filterPosts(posts, { ...initialFilters, tags: "untagged" }, "UTC", []),
+  posts,
+);
 assert.deepEqual(
   run(
     {

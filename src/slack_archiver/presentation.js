@@ -15,9 +15,13 @@ try {
   throw error;
 }
 const { brothers, assets, period, captured, summary, timezone } = data;
+for (const row of brothers) {
+  row.elo = 1000 + 100 * (row.omegaluls - 2 * row.charlies) / (row.messages + 15);
+}
 const awards = data.awards.flatMap(award => award.nominations
   ? [{ ...award, nominationSlide: true }, award] : [award]);
 let statsTab = "leaderboards";
+let leaderboardMetric = "elo";
 const announcement = document.getElementById("announcement");
 const controls = document.getElementById("controls");
 const mode = document.getElementById("mode");
@@ -34,6 +38,7 @@ let revealed = 0;
 let exploring = false;
 let person = brothers[0]?.user || "";
 let comparison = "";
+let showPcShare = false;
 let audio;
 let volume;
 let beat;
@@ -120,6 +125,7 @@ function name(row) {
 function score(value, metric) {
   if (value == null) return "—";
   if (value === "Infinity") return "∞";
+  if (metric === "elo") return new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(value);
   return ["hit_rate", "approval_share"].includes(metric)
     ? percent.format(value) : numbers.format(value);
 }
@@ -136,7 +142,7 @@ function avatar(row) {
   return row.avatar ? picture(row.avatar, "", "avatar") : node("span", "avatar", initials);
 }
 
-const people = new Map(roster.map(row => [row.user, name(row)]));
+const people = new Map([...Object.entries(data.mention_names || {}), ...roster.map(row => [row.user, name(row)])]);
 const timestamp = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: timezone });
 const captureDate = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: timezone });
 
@@ -170,7 +176,7 @@ function captionNodes(text) {
       } catch {
         caption.append(token);
       }
-    } else if (user) caption.append(`@${people.get(user) || userLabel || user}`);
+    } else if (user) caption.append(`@${people.get(user) || userLabel || data.slack_usernames?.[user] || user}`);
     else if (channel) caption.append(`#${channelLabel}`);
     else if (broadcast) caption.append(`@${broadcast}`);
     else if (emojiId) caption.append(emoji(emojiId));
@@ -261,7 +267,7 @@ function postCard(row, metric, blind = false) {
 }
 
 function ranksFor(award) {
-  if (award.nominationSlide) return [];
+  if (award.nominationSlide || award.scope === "showcase") return [];
   return [...new Set(award.rows.map(row => row.rank))].sort((a, b) => b - a);
 }
 
@@ -444,6 +450,39 @@ function winnerLabel(row, metric) {
   return node("strong", "", label);
 }
 
+function showcaseSlide(wrap, award) {
+  wrap.classList.add("showcase-slide");
+  const day = award.day ? new Intl.DateTimeFormat("en-US", {dateStyle: "medium", timeZone: "UTC"})
+    .format(new Date(`${award.day}T12:00:00Z`)) : "All archive days";
+  wrap.append(slideHeading(award.name, [award.description, day,
+    `${numbers.format(award.messages)} shitposts`].filter(Boolean).join(" · ")));
+  const grid = node("div", "showcase-grid");
+  for (const panel of award.panels) {
+    const section = node("section", "showcase-panel");
+    section.append(node("h2", "", panel.name), node("p", "muted", panel.description));
+    if (!panel.rows.length) section.append(node("p", "muted", "No qualifying results"));
+    if (panel.rows.length > 1) section.append(node("p", "showcase-tie", `${panel.rows.length} tied winners`));
+    for (const row of panel.rows) {
+      if (panel.scope !== "brother") {
+        // Reuse post content without adding a podium rank or redundant raw score.
+        const card = postCard(row, panel.metric);
+        card.querySelector(".post-rank")?.remove();
+        section.append(card);
+      } else {
+        const winner = node("div", "showcase-person");
+        const details = node("div");
+        details.append(node("strong", "", name(row)),
+          node("p", "showcase-score", score(row.score, panel.metric)),
+          node("small", "muted", `${row.messages} shitposts · ${row.omegaluls} Omegaluls · ${row.charlies} Charlies`));
+        winner.append(avatar(row), details);
+        section.append(winner);
+      }
+    }
+    grid.append(section);
+  }
+  wrap.append(grid);
+}
+
 function awardSlide(wrap, award, animatedRank) {
   const ranks = ranksFor(award);
   const heading = slideHeading(award.name, award.description || "");
@@ -554,13 +593,17 @@ function awardSlide(wrap, award, animatedRank) {
 }
 
 const metrics = [
+  ["elo", "Shitpost Elo*"],
   ["messages", "Shitposts"], ["omegaluls", "Omegaluls"], ["charlies", "Charlies"],
   ["total_reactions", "Total reactions"], ["ratio", "O/C ratio"],
-  ["omegaluls_per_message", "Omegaluls per shitpost"], ["reactions_per_message", "Reactions per shitpost"],
+  ["omegaluls_per_message", "Omegaluls per shitpost"],
   ["hits", "Hits (20+ omegaluls)"], ["hit_rate", "Hit rate"], ["best_message", "Best single shitpost O"],
-  ["charlie_dominated", "Shitposts with more C than O"], ["divisive", "Divisive shitposts (5+ O and C)"],
-  ["replies", "Thread replies generated"],
+  ["charlie_dominated", "Shitposts with more C than O"],
 ];
+
+function eloNote() {
+  return node("p", "muted", "* Shitpost Elo = 1,000 + 100 × (O − 2C) / (P + 15). O = total Omegaluls, C = total Charlies, P = shitposts, including zero-reaction posts. Each Charlie offsets two Omegaluls. The +15 pulls small samples toward 1,000 and gives posting volume diminishing returns. Thread-only replies are excluded.");
+}
 
 const activity = data.activity || [];
 const dayFormatter = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" });
@@ -870,6 +913,46 @@ function dayMetric(posts, metric) {
   if (metric === "authors") return new Set(posts.map(post => post.user).filter(Boolean)).size;
   return posts.reduce((sum, post) => sum + post[metric], 0);
 }
+function calendarMedia(body, post) {
+  for (const preview of post.previews || []) {
+    const quote = node("blockquote", "calendar-preview");
+    if (preview.author_name) quote.append(node("strong", "", preview.author_name));
+    if (preview.title) quote.append(captionNodes(preview.title));
+    if (preview.text) quote.append(captionNodes(preview.text));
+    const url = preview.title_link || preview.from_url;
+    if (url && /^https?:\/\//i.test(url)) quote.append(slackLink(url, "Open original attachment"));
+    if (preview.footer) quote.append(node("small", "muted", preview.footer));
+    body.append(quote);
+  }
+  const attachments = node("div", "attachments");
+  for (const item of post.media || []) {
+    const asset = assets[item.asset];
+    if (!asset) { attachments.append(node("p", "muted", `${item.name} · unavailable in archive`)); continue; }
+    const figure = node("figure", "calendar-attachment");
+    if (asset.mime.startsWith("video/") || asset.mime.startsWith("audio/")) {
+      const player = node(asset.mime.startsWith("video/") ? "video" : "audio", "attachment");
+      player.src = asset.url; player.controls = true; player.preload = "none";
+      player.setAttribute("aria-label", item.name);
+      figure.append(player);
+    } else if (["image/avif", "image/gif", "image/jpeg", "image/png", "image/webp", "image/bmp"].includes(asset.mime)) {
+      const link = slackLink(asset.url, "");
+      const image = picture(item.asset, item.name, "attachment");
+      image.loading = "lazy"; link.append(image); figure.append(link);
+    }
+    const download = slackLink(asset.url, `Download original · ${item.name}`);
+    download.setAttribute("download", "");
+    const caption = node("figcaption"); caption.append(download); figure.append(caption);
+    attachments.append(figure);
+  }
+  body.append(attachments);
+  const reactions = node("div", "reactions");
+  for (const reaction of post.reactions || []) {
+    const chip = node("span", "reaction"); chip.title = reaction.name;
+    chip.append(emoji(reaction.name, reaction.image), node("span", "", score(reaction.count)));
+    reactions.append(chip);
+  }
+  body.append(reactions);
+}
 function channelCalendar(wrap) {
   wrap.classList.add("explorer"); statsTabs(wrap);
   wrap.append(slideHeading("Channel calendar", "Find the busy days, the big hits, and the posts behind them."));
@@ -880,25 +963,28 @@ function channelCalendar(wrap) {
   const scale = node("div", "calendar-scale");
   const months = node("div", "calendar-months");
   const detail = node("section", "calendar-detail activity-panel"); detail.id = "calendar-day-detail";
-  const detailHeading = node("h2"); detailHeading.tabIndex = -1;
+  const detailHeading = node("h2"); detailHeading.tabIndex = -1; detailHeading.id = "calendar-feed-heading";
   const detailSummary = node("p", "muted");
   const feed = node("div", "calendar-feed");
+  feed.tabIndex = 0; feed.setAttribute("role", "region"); feed.setAttribute("aria-labelledby", detailHeading.id);
   detail.append(detailHeading, detailSummary, feed);
   wrap.append(fields, scale, months, detail, activityNote());
   function selectDay(day, focus = false) {
     calendarDay = day;
     months.querySelectorAll(".calendar-day").forEach(cell => cell.setAttribute("aria-pressed", cell.dataset.day === day));
-    const posts = postsByDay.get(day) || [];
+    const posts = [...(postsByDay.get(day) || [])].sort((a, b) => Number(a.ts) - Number(b.ts));
     detailHeading.textContent = prettyDay(day);
-    detailSummary.textContent = `${posts.length} shitposts · ${dayMetric(posts, "authors")} shitposters · ${dayMetric(posts, "omegaluls")} O · ${dayMetric(posts, "charlies")} C · ${dayMetric(posts, "total_reactions")} total reactions`;
+    detailSummary.textContent = `${posts.length} shitposts · ${dayMetric(posts, "authors")} shitposters · ${dayMetric(posts, "omegaluls")} O · ${dayMetric(posts, "charlies")} C · ${dayMetric(posts, "total_reactions")} total reactions · Oldest first`;
     feed.replaceChildren();
+    feed.scrollTop = 0;
     for (const post of posts) {
       const card = node("article", "calendar-post");
       const author = roster.find(row => row.user === post.user) || post;
       const heading = node("div", "author"), byline = node("div");
       byline.append(node("strong", "", name(author)), node("small", "", timestamp.format(new Date(Number(post.ts) * 1000))));
       heading.append(avatar(author), byline); card.append(heading);
-      card.append(post.caption ? captionNodes(post.caption) : node("p", "muted", "Media post · open in Slack to view attachments."));
+      if (post.caption) card.append(captionNodes(post.caption));
+      calendarMedia(card, post);
       card.append(node("p", "post-meta", `${post.omegaluls} Omegaluls · ${post.charlies} Charlies · ${post.total_reactions} total reactions`));
       if (post.permalink) card.append(slackLink(post.permalink, "Open post in Slack"));
       feed.append(card);
@@ -1048,7 +1134,7 @@ function pledgeCharts() {
     tooltip.id = `pledge-tooltip-${metric}`;
     tooltip.setAttribute("role", "tooltip");
     tooltip.hidden = true;
-    const svg = svgNode("svg", {viewBox:"0 0 220 220", role:"group", "aria-label":`${label} by pledge class; hover or focus a slice for details`});
+    const svg = svgNode("svg", {viewBox:"-105 -25 430 270", role:"group", "aria-label":`${label} by pledge class; slices labeled with class names; hover or focus for details`});
     const hideTooltip = () => { tooltip.hidden = true; };
     function showTooltip(shape, text, event) {
       tooltip.textContent = text;
@@ -1064,6 +1150,7 @@ function pledgeCharts() {
     let angle = -Math.PI / 2;
     const legend = node("ul", "pledge-legend");
     const legendRows = [];
+    const sliceLabels = [];
     groups.forEach((group, index) => {
       const value = group[metric];
       const share = total ? value / total : 0;
@@ -1085,6 +1172,10 @@ function pledgeCharts() {
         shape.addEventListener("blur", hideTooltip);
         shape.addEventListener("click", event => showTooltip(shape, description, event));
         shape.addEventListener("keydown", event => { if (event.key === "Escape") hideTooltip(); });
+        const middle = (angle + end) / 2;
+        sliceLabels.push({name:group.pledge_class, side:Math.cos(middle) >= 0 ? 1 : -1,
+          x:110 + 99 * Math.cos(middle), y:110 + 99 * Math.sin(middle),
+          labelY:110 + 115 * Math.sin(middle)});
         svg.append(shape); angle = end;
       }
       const item = node("li");
@@ -1092,6 +1183,27 @@ function pledgeCharts() {
       item.append(swatch, node("span", "", group.pledge_class), node("strong", "", `${(share * 100).toFixed(1)}%`), node("span", "muted", `(${score(value)})`));
       legendRows.push({ value, item });
     });
+    // Lay out each side independently so small neighboring slices keep distinct labels.
+    for (const side of [-1, 1]) {
+      const labels = sliceLabels.filter(item => item.side === side).sort((a, b) => a.labelY - b.labelY);
+      const gap = 22;
+      labels.forEach((item, index) => {
+        item.labelY = Math.max(0, item.labelY, index ? labels[index - 1].labelY + gap : 0);
+      });
+      for (let index = labels.length - 1; index >= 0; index--) {
+        labels[index].labelY = Math.min(labels[index].labelY, index === labels.length - 1 ? 220 : labels[index + 1].labelY - gap);
+      }
+      for (const item of labels) {
+        const elbowX = 110 + side * 112;
+        const textX = 110 + side * 120;
+        svg.append(svgNode("polyline", {points:`${item.x},${item.y} ${elbowX},${item.labelY} ${textX - side * 3},${item.labelY}`,
+          fill:"none", stroke:"var(--ink)", "stroke-width":1, "pointer-events":"none", "aria-hidden":"true"}));
+        const text = svgNode("text", {x:textX, y:item.labelY, "text-anchor":side > 0 ? "start" : "end",
+          "dominant-baseline":"middle", fill:"var(--ink)", "font-size":14, "font-weight":600, "pointer-events":"none", "aria-hidden":"true"});
+        text.textContent = item.name;
+        svg.append(text);
+      }
+    }
     legendRows.sort((a, b) => b.value - a.value).forEach(({ item }) => legend.append(item));
     if (!total) card.append(node("p", "muted", "No mapped totals available."));
     card.append(svg, legend, tooltip); charts.append(card);
@@ -1104,19 +1216,39 @@ function leaderboards(wrap) {
   wrap.classList.add("explorer");
   statsTabs(wrap);
   wrap.append(slideHeading("Leaderboards", "Every shitposter. Click a name to open their stat sheet and compare."));
-  const boards = node("div", "leaderboards");
-  for (const [metric, title] of [["charlies", "Most Charlies"], ["omegaluls", "Most Omegaluls"], ["messages", "Most shitposts"]]) {
-    const board = node("section", "leaderboard");
-    board.append(node("h2", "", title));
+  const board = node("section", "leaderboard");
+  const pickers = node("div", "pickers");
+  const field = node("label", "", "Rank by");
+  const select = node("select");
+  for (const [metric, label] of metrics) select.add(new Option(label, metric));
+  select.value = leaderboardMetric;
+  field.append(select); pickers.append(field);
+  const results = node("div");
+  function updateLeaderboard() {
+    leaderboardMetric = select.value;
+    const metric = leaderboardMetric;
+    const title = metrics.find(([key]) => key === metric)[1];
     const table = node("table", "stats");
     const header = node("tr");
-    for (const label of ["Rank", "Shitposter", "Total"]) header.append(node("th", "", label));
+    for (const label of ["Rank", "Shitposter", title]) {
+      const cell = node("th", "", label);
+      cell.scope = "col";
+      header.append(cell);
+    }
     const head = node("thead"); head.append(header); table.append(head);
     const body = node("tbody");
+    const valueOf = row => row[metric] == null ? null : Number(row[metric]);
+    const ranked = [...roster].sort((a, b) => {
+      const av = valueOf(a), bv = valueOf(b);
+      if (av === bv) return name(a).localeCompare(name(b));
+      if (av === null) return 1;
+      if (bv === null) return -1;
+      return av > bv ? -1 : 1;
+    });
     let rank = 0;
     let previous;
-    [...roster].sort((a,b) => (b[metric] || 0) - (a[metric] || 0) || name(a).localeCompare(name(b))).forEach((row, index) => {
-      const value = row[metric] || 0;
+    ranked.forEach((row, index) => {
+      const value = valueOf(row);
       if (index === 0 || value !== previous) rank = index + 1;
       previous = value;
       const line = node("tr");
@@ -1127,7 +1259,7 @@ function leaderboards(wrap) {
         person = row.user; comparison = ""; statsTab = "comparison"; render(); window.scrollTo(0,0);
       });
       cell.append(link);
-      line.append(node("td", "", rank), cell, node("td", "", score(value)));
+      line.append(node("td", "", value === null ? "—" : rank), cell, node("td", "", score(row[metric], metric)));
       body.append(line);
     });
     table.append(body);
@@ -1135,9 +1267,13 @@ function leaderboards(wrap) {
     scroll.tabIndex = 0;
     scroll.setAttribute("role", "region");
     scroll.setAttribute("aria-label", title);
-    scroll.append(table); board.append(scroll); boards.append(board);
+    scroll.append(table);
+    results.replaceChildren(scroll);
   }
-  wrap.append(pledgeCharts(), scatterplot(), boards);
+  select.addEventListener("change", updateLeaderboard);
+  board.append(pickers, results, eloNote());
+  updateLeaderboard();
+  wrap.append(pledgeCharts(), scatterplot(), board);
 }
 
 function explorer(wrap) {
@@ -1152,6 +1288,18 @@ function explorer(wrap) {
   const profiles = node("div", "profiles");
   const primary = picker("Brother", person, "", comparison);
   const secondary = picker("Compare with", comparison, "Choose a brother", person);
+  const shareField = node("label", "pc-share-toggle");
+  const shareCheckbox = node("input");
+  shareCheckbox.type = "checkbox";
+  shareCheckbox.checked = showPcShare;
+  shareField.append(shareCheckbox, document.createTextNode("Show share of own PC"));
+  const shareNote = node("p", "muted", "Percentages show your contribution to your own pledge class’s totals for counts. Rates, ratios, and personal bests have no PC share. — means the class has no total or the brother has no mapped PC.");
+  shareNote.hidden = !showPcShare;
+  shareCheckbox.addEventListener("change", () => {
+    showPcShare = shareCheckbox.checked;
+    shareNote.hidden = !showPcShare;
+    updateProfiles();
+  });
   function updateProfiles() {
     person = primary.value;
     comparison = secondary.value;
@@ -1176,8 +1324,16 @@ function explorer(wrap) {
     pickers.append(field);
     return select;
   }
-  wrap.append(pickers, profiles, node("p", "muted", "O/C ratio is omegaluls divided by Charlies. ∞ means omegaluls with zero Charlies. — means neither reaction was received. Ratio bars show omegaluls as a share of both reactions."));
+  wrap.append(pickers, shareField, shareNote, profiles, eloNote(), node("p", "muted", "O/C ratio is omegaluls divided by Charlies. ∞ means omegaluls with zero Charlies. — means neither reaction was received. Ratio bars show omegaluls as a share of both reactions."));
   updateProfiles();
+}
+
+const pcShareMetrics = new Set(["messages", "omegaluls", "charlies", "total_reactions", "hits", "charlie_dominated"]);
+function pcShare(row, metric) {
+  if (!row.pledge_class || row.pledge_class === "Unmapped") return null;
+  const total = roster.filter(entry => entry.pledge_class === row.pledge_class)
+    .reduce((sum, entry) => sum + (entry[metric] || 0), 0);
+  return total > 0 ? row[metric] / total : null;
 }
 
 function statsTable(selected) {
@@ -1201,8 +1357,13 @@ function statsTable(selected) {
     line.append(title);
     for (const row of selected) {
       const cell = node("td", "", score(row[metric], metric));
+      if (showPcShare && pcShareMetrics.has(metric)) {
+        const share = pcShare(row, metric);
+        cell.append(node("small", "pc-share", share === null ? "— of PC" : `${percent.format(share)} of PC`));
+      }
       if (selected.length > 1 && row[metric] != null) {
         const bar = node("meter");
+        bar.min = metric === "elo" ? Math.min(0, ...selected.map(entry => entry[metric])) : 0;
         bar.max = metric === "ratio" ? 1 : Math.max(1e-9, ...selected.map(entry => entry[metric]));
         bar.value = metric === "ratio" ? row.approval_share : row[metric];
         bar.setAttribute("aria-label", `${metric === "ratio" ? "Omegalul share" : label} for ${name(row)}`);
@@ -1273,16 +1434,21 @@ function springToLayout(element, before) {
 }
 
 function fitPostSlide(wrap) {
+  // Keep showcase headings readable while shrinking the complete panel grid.
+  // Measuring the full content also handles tied posts and multiple attachments.
+  const content = wrap.querySelector(".showcase-grid") || wrap;
   const fit = () => {
-    wrap.style.width = "";
-    wrap.style.zoom = "";
+    content.style.width = "";
+    content.style.zoom = "";
     const padding = getComputedStyle(stage);
+    const { width, height } = content.getBoundingClientRect();
+    const headingHeight = wrap.getBoundingClientRect().height - height;
     const available = window.innerHeight - stage.offsetTop - controls.offsetHeight
-      - parseFloat(padding.paddingTop) - parseFloat(padding.paddingBottom);
-    const { width, height } = wrap.getBoundingClientRect();
+      - parseFloat(padding.paddingTop) - parseFloat(padding.paddingBottom)
+      - headingHeight - 8; // Leave room for panel shadows and rounding.
     if (available > 0 && height > available) {
-      wrap.style.width = `${width}px`;
-      wrap.style.zoom = available / height;
+      content.style.width = `${width}px`;
+      content.style.zoom = available / height;
     }
   };
   fit();
@@ -1312,6 +1478,7 @@ function render(animatedRank) {
     else explorer(wrap);
   }
   else if (award?.nominationSlide) nominationSlide(wrap, award);
+  else if (award?.scope === "showcase") showcaseSlide(wrap, award);
   else if (award) awardSlide(wrap, award, animatedRank);
   else intro(wrap);
   const movePosts = animatedRank && wrap.classList.contains("post-slide")
@@ -1336,7 +1503,7 @@ function render(animatedRank) {
     : slide === awards.length ? "Explore stats" : slide === 0 ? "Start show" : "Next award";
   next.setAttribute("aria-label", nextLabel);
   next.title = nextLabel;
-  if (wrap.querySelector(".post-list") || wrap.classList.contains("nomination-slide")) fitPostSlide(wrap);
+  if (wrap.querySelector(".post-list, .showcase-grid") || wrap.classList.contains("nomination-slide")) fitPostSlide(wrap);
   if (movePosts) {
     if (previousTitle) springToLayout(wrap.querySelector(".post-title"), previousTitle);
     for (const slot of wrap.querySelectorAll(".post-slot")) {
@@ -1384,14 +1551,10 @@ function advance() {
 }
 
 jump.add(new Option("Opening slide", "0"));
-for (const [scope, label] of [["brother", "Brother awards"], ["message", "Post awards"], ["reply", "Reply awards"]]) {
-  const group = node("optgroup");
-  group.label = label;
-  awards.forEach((award, index) => {
-    if (award.scope === scope) group.append(new Option(award.name + (award.nominationSlide ? " · Nominees" : ""), index + 1));
-  });
-  if (group.childElementCount) jump.append(group);
-}
+// Keep the menu in the same order as the rules file and the show itself.
+awards.forEach((award, index) => {
+  jump.add(new Option(award.name + (award.nominationSlide ? " · Nominees" : ""), index + 1));
+});
 jump.addEventListener("change", () => {
   goTo(Number(jump.value));
   stage.focus();

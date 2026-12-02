@@ -49,6 +49,7 @@ def build(archive, run, completed=None):
     files, verified, unavailable = {}, [], []
     checked = {}
     names = {}
+    users = {}
     for row in archive.db.execute("SELECT * FROM assets ORDER BY kind, key"):
         kind, key = row["kind"], row["key"]
         if row["status"] == "no_custom_artwork":
@@ -70,8 +71,12 @@ def build(archive, run, completed=None):
         metadata = json.loads(row["metadata"])
         if kind == "slack_file":
             files[key] = {"metadata": metadata, "downloaded": valid}
-        if kind == "profile" and metadata.get("display_name"):
-            names[key] = metadata["display_name"]
+        if kind == "profile":
+            identity = {field: metadata[field] for field in ("display_name", "real_name", "username")
+                        if metadata.get(field)}
+            if identity:
+                users[key] = identity
+                names[key] = next(iter(identity.values()))
     for record in records:
         if record.get("user") in names and record.get("name") in {record["user"], None}:
             record["name"] = names[record["user"]]
@@ -121,7 +126,7 @@ def build(archive, run, completed=None):
             "The original first-capture ZIP retains its original manifest.",
         ]
     return manifest, {"manifest": manifest, "messages": records, "post_ids": posts,
-                      "threads": threads, "service_notice_ids": notices, "files": files}
+                      "threads": threads, "service_notice_ids": notices, "files": files, "users": users}
 
 
 def publish(archive, run, completed=None, package=False):

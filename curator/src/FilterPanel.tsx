@@ -51,6 +51,16 @@ export function FilterPanel({
           </select>
         </label>
         <label>
+          Tags
+          <select
+            value={filters.tags}
+            onChange={(e) => update("tags", e.target.value)}
+          >
+            <option value="">All posts</option>
+            <option value="untagged">Untagged only</option>
+          </select>
+        </label>
+        <label>
           Sort by
           <select
             value={filters.sort}

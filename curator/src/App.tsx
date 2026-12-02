@@ -14,6 +14,7 @@ import type {
 import { request, saveGroups } from "./api";
 import { filterPosts, initialFilters } from "./filters";
 import { PostCard } from "./PostCard";
+import { CopyButton } from "./CopyButton";
 export default function App() {
   const [archive, setArchive] = useState<Archive>();
   const [state, setState] = useState<GroupState>();
@@ -64,8 +65,23 @@ export default function App() {
       selected === "all" && showEvents
         ? [...pool, ...(archive.events || [])]
         : pool;
-    return filterPosts(items, filters, archive.timezone);
+    return filterPosts(items, filters, archive.timezone, state?.groups);
   }, [archive, group, selected, state, filters, showEvents]);
+  const matchingIds = posts
+    .filter((p) => !("event_type" in p))
+    .map((p) => p.ts);
+  const topIds = matchingIds.slice(0, 3);
+  const customAward = topIds.length
+    ? [
+        "[[awards]]",
+        `name = ${JSON.stringify(group?.name || "Custom award")}`,
+        'description = "Curator picks"',
+        'scope = "message"',
+        'metric = "manual"',
+        `post_ids = ${JSON.stringify(topIds)}`,
+        "",
+      ].join("\n")
+    : "";
   async function commit(groups: Group[]) {
     if (!state || busy) return false;
     setBusy(true);
@@ -407,6 +423,18 @@ export default function App() {
               ` · ${posts.filter((p) => "event_type" in p).length} channel events`}
             {group ? ` · ${group.posts.length} in group` : ""}
           </span>
+        </div>
+        <div className="group-tools">
+          <CopyButton
+            text={matchingIds.length ? JSON.stringify(matchingIds) : ""}
+          >
+            Copy matching IDs
+          </CopyButton>
+          <CopyButton text={customAward}>Copy top 3 as award</CopyButton>
+          <small>
+            Uses all matching posts in the current sort order, winner first.
+            Paste the award into your awards TOML.
+          </small>
         </div>
         {selected === "all" && (
           <div className="channel-event-controls">

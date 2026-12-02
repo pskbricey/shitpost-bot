@@ -68,14 +68,28 @@ def write_presentation(output, snapshot_path, snapshot, result, rules):
     if isinstance(messages, dict):
         messages = messages.values()
     by_ts = {row["ts"]: row for row in messages}
+    usernames_path = snapshot_path.parent / "slack-usernames.json"
+    slack_usernames = {}
+    if usernames_path.is_file():
+        try:
+            slack_usernames = json.loads(usernames_path.read_text(encoding="utf-8"))
+        except ValueError as exc:
+            raise ArchiveError(f"Invalid {usernames_path.name}: {exc}") from exc
+        if not isinstance(slack_usernames, dict) or any(
+            not isinstance(user, str) or not re.fullmatch(r"[A-Z0-9]+", user)
+            or not isinstance(username, str) or not username.strip()
+            for user, username in slack_usernames.items()
+        ):
+            raise ArchiveError(f"{usernames_path.name} must map Slack user IDs to nonempty usernames")
+    mentioned = set(re.findall(r"<@([A-Z0-9]+)", "\n".join(row.get("text") or "" for row in by_ts.values())))
     assets = {}
 
-    def include_asset(kind, identifier):
+    def include_asset(kind, identifier, original=False):
         key = f"{kind}/{identifier}"
         if key in assets:
             return key
         receipt = receipts.get((kind, identifier))
-        if not receipt or receipt.get("mime_type") not in IMAGE_TYPES | VIDEO_TYPES:
+        if not receipt or (not original and receipt.get("mime_type") not in IMAGE_TYPES | VIDEO_TYPES):
             return None
         root = snapshot_path.parent.resolve()
         path = (root / receipt["path"]).resolve()
@@ -91,6 +105,61 @@ def write_presentation(output, snapshot_path, snapshot, result, rules):
                 handle.write(contents)
         assets[key] = {"url": relative, "mime": mime}
         return key
+
+    def calendar_content(source):
+        """Keep original captions and file order, including Slack share previews."""
+        media = []
+        seen = set()
+
+        def add_file(file):
+            identifier = file.get("id")
+            if not identifier or identifier in seen:
+                return
+            seen.add(identifier)
+            media.append({"asset": include_asset("slack_file", identifier, original=True),
+                          "name": file.get("title") or file.get("name") or identifier})
+
+        for file in source.get("files") or []:
+            if isinstance(file, dict):
+                add_file(file)
+        for identifier in attached_file_ids(source):
+            add_file({"id": identifier})
+        previews = []
+        for attachment in source.get("attachments") or []:
+            for file in attachment.get("files") or []:
+                add_file(file)
+            preview = {key: attachment.get(key) for key in
+                       ("author_name", "title", "title_link", "text", "footer", "from_url") if attachment.get(key)}
+            if not preview.get("text") and not preview.get("title") and not attachment.get("files"):
+                preview["text"] = attachment.get("fallback") or ""
+            if any(preview.values()):
+                previews.append(preview)
+        # Walk in source order rather than sorting URLs, so multi-image posts stay ordered.
+        def images(value):
+            if isinstance(value, dict):
+                url = value.get("image_url") or (value.get("url") if value.get("type") == "image" else None)
+                if url:
+                    yield url
+                for child in value.values():
+                    yield from images(child)
+            elif isinstance(value, list):
+                for child in value:
+                    yield from images(child)
+        _, embedded = links_in(dict(source, text=source.get("text") or ""))
+        text_images = [url for url in re.findall(r"https?://[^\s<>|]+", source.get("text") or "")
+                       if url in embedded]
+        for url in dict.fromkeys([*images(source.get("attachments")), *images(source.get("raw")),
+                                  *text_images, *sorted(embedded)]):
+            key = include_asset("embedded", url_key(url), original=True)
+            if key and key not in seen:
+                seen.add(key)
+                media.append({"asset": key, "name": "Embedded image"})
+        reactions = source.get("reactions") or {}
+        for emoji in set(re.findall(r":([a-z0-9_+\-]+):", json.dumps([source.get("text"), previews]), re.I)):
+            include_asset("emoji", emoji)
+        return {"media": media, "previews": previews,
+                "reactions": [{"name": name, "count": count, "image": include_asset("emoji", name)}
+                              for name, count in reactions.items()]}
 
     def show_row(row):
         user = row.get("user")
@@ -135,12 +204,27 @@ def write_presentation(output, snapshot_path, snapshot, result, rules):
         "period": [manifest.get("semester_start"), manifest.get("semester_end")],
         "captured": manifest.get("effective_cutoff") or manifest.get("collected_at"),
         "timezone": manifest.get("timezone") or "UTC",
+        "slack_usernames": {user: username for user, username in slack_usernames.items() if user in mentioned},
+        "mention_names": {
+            **{row["user"]: row["name"] for row in by_ts.values()
+               if row.get("user") in mentioned and row.get("name")},
+            **{user: identity.get("display_name") or identity.get("real_name") or identity.get("username")
+               for user, identity in snapshot.get("users", {}).items()
+               if user in mentioned and any(identity.get(field) for field in ("display_name", "real_name", "username"))},
+        },
         "summary": result["summary"],
         "pledge_classes": result.get("pledge_classes", []),
-        "activity": activity_posts(snapshot),
+        "activity": [dict(post, **calendar_content(by_ts[post["ts"]])) for post in activity_posts(snapshot)],
         "brothers": [dict(row, avatar=include_asset("profile", row["user"])) for row in result["brothers"]],
         "awards": [{"name": rule.name, "description": rule.description,
                     "nominations": rule.nominations,
+                    **({"day": result["showcases"][rule.name]["day"],
+                        "messages": result["showcases"][rule.name]["messages"],
+                        "panels": [{"name": panel.name, "description": panel.description,
+                                    "scope": panel.scope, "metric": panel.metric,
+                                    "rows": [show_row(row) for row in result["showcases"][rule.name]["panels"][panel.name]]}
+                                   for panel in rule.panels]}
+                       if rule.scope == "showcase" else {}),
                     "nominees": [show_row(row) for row in sorted(
                         result.get("nominations", {}).get(rule.name, []),
                         key=lambda row: sha256(f'{rule.name}:{row.get("ts") or row.get("user")}'.encode()).digest())],

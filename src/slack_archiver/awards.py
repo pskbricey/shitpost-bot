@@ -2,7 +2,8 @@
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 from decimal import Decimal
 from fractions import Fraction
 from importlib.resources import files
@@ -29,6 +30,8 @@ class Rule:
     post_ids: tuple[str, ...] = ()
     window_hours: int | None = None
     nominations: int | None = None
+    day: str | None = None
+    panels: tuple = ()
 
 
 BROTHER_METRICS = {
@@ -39,6 +42,7 @@ BROTHER_METRICS = {
     "charlies_per_shitpost", "permaban", "worst_run",
 }
 METRICS = {
+    "showcase": {"highlights"},
     "brother": BROTHER_METRICS,
     "message": {"total_reactions", "emoji", "replies", "video_omegaluls", "manual"},
     "reply": {"thread_margin", "total_reactions", "emoji", "manual"},
@@ -59,10 +63,29 @@ def read_rules(path):
         raise ArchiveError(f"{path.name}: {exc}") from exc
     if set(data) != {"awards"} or not isinstance(data["awards"], list):
         raise ArchiveError(f"{path.name} must contain [[awards]] entries.")
+    return parse_rules(data["awards"], path.name)
+
+
+def parse_rules(entries, source):
     by_name = {}
-    for index, entry in enumerate(data["awards"], 1):
+    for index, entry in enumerate(entries, 1):
         try:
             rule = Rule(**entry)
+            if rule.scope == "showcase":
+                if not isinstance(rule.panels, (list, tuple)) or not rule.panels:
+                    raise ValueError("showcase requires panels")
+                if any(not isinstance(panel, dict) or panel.get("scope") == "showcase" for panel in rule.panels):
+                    raise ValueError("panels must be ordinary award rules")
+                panels = tuple(parse_rules(rule.panels, source).values())
+                if any(panel.ranks != 1 or panel.nominations is not None or panel.metric == "manual" for panel in panels):
+                    raise ValueError("panels require one winning rank, without nominations or manual ordering")
+                if rule.nominations is not None or rule.ranks != 1:
+                    raise ValueError("showcase has no nominations or podium")
+                rule = replace(rule, panels=panels)
+            elif rule.panels or rule.day is not None:
+                raise ValueError("panels and day are only supported for showcase")
+            if rule.day not in (None, "last"):
+                date.fromisoformat(rule.day)
             if not isinstance(rule.name, str) or not rule.name.strip() or rule.name in by_name:
                 raise ValueError("name must be nonempty and unique")
             if not isinstance(rule.description, str):
@@ -100,7 +123,7 @@ def read_rules(path):
             if bool(rule.emojis) != (rule.metric == "emoji"):
                 raise ValueError("emojis is required for the emoji metric only")
         except (TypeError, ValueError) as exc:
-            raise ArchiveError(f"{path.name} award rule {index}: {exc}") from exc
+            raise ArchiveError(f"{source} award rule {index}: {exc}") from exc
         by_name[rule.name] = rule
     return by_name
 
@@ -258,7 +281,7 @@ def serial_score(score):
     return float(score) if isinstance(score, Fraction) else score
 
 
-def calculate(snapshot, rules):
+def calculate(snapshot, rules, *, day=None):
     messages = snapshot["messages"]
     if isinstance(messages, dict):
         messages = messages.values()
@@ -268,8 +291,11 @@ def calculate(snapshot, rules):
     replies_by_author = defaultdict(list)
     totals = Counter()
     brothers = defaultdict(list)
+    zone = ZoneInfo((snapshot.get("manifest") or {}).get("timezone") or "UTC")
     for ts in sorted(by_ts, key=Decimal):
         row = by_ts[ts]
+        if day is not None and datetime.fromtimestamp(float(ts), zone).date().isoformat() != day:
+            continue
         subtype = row.get("subtype")
         if row.get("service_notice") or subtype in NOTICES | {"slackbot_response"} or is_deleted_placeholder(row):
             continue
@@ -306,13 +332,31 @@ def calculate(snapshot, rules):
     }
     candidates["omegaluls_per_reply"] = candidates["reply_omegaluls"]
     rules = list(rules)
+    showcases = {}
+    for rule in rules:
+        if rule.scope != "showcase":
+            continue
+        manifest = snapshot.get("manifest") or {}
+        zone = ZoneInfo(manifest.get("timezone") or "UTC")
+        def local_day(row):
+            return datetime.fromtimestamp(float(row["ts"]), zone).date().isoformat()
+        # The capture boundary is authoritative, even if that day had no posts.
+        cutoff = manifest.get("effective_cutoff") or manifest.get("collected_at")
+        last_day = (datetime.fromisoformat(cutoff).astimezone(zone).date().isoformat()
+                    if cutoff else max((local_day(row) for row in included), default=None))
+        panel_day = last_day if rule.day == "last" else rule.day
+        panel_result = calculate(snapshot, rule.panels, day=panel_day)
+        showcases[rule.name] = {"day": panel_day, "messages": panel_result["summary"]["messages"],
+                               "panels": panel_result["awards"]}
+    ordinary_rules = [rule for rule in rules if rule.scope != "showcase"]
     award_candidates = {
         rule.name: worst_run_candidates(brothers, rule) if rule.metric == "worst_run"
         else candidates.get(rule.metric, candidates[rule.scope])
-        for rule in rules
+        for rule in ordinary_rules
     }
     reply_count = sum(bool(row.get("thread_ts")) for row in included)
     return {
+        "showcases": showcases,
         "summary": {
             "messages": len(included),
             "posts": len(included) - reply_count,
@@ -334,9 +378,9 @@ def calculate(snapshot, rules):
             )
         ],
         "nominations": {rule.name: rank(replace(rule, ranks=rule.nominations), award_candidates[rule.name])[:rule.nominations]
-                        for rule in rules if rule.nominations is not None},
-        "awards": {rule.name: rank(rule, award_candidates[rule.name])
-                   for rule in rules},
+                        for rule in ordinary_rules if rule.nominations is not None},
+        "awards": {rule.name: (rank(rule, award_candidates[rule.name])
+                   if rule.scope != "showcase" else []) for rule in rules},
     }
 
 
@@ -408,9 +452,19 @@ def run_awards(args):
     for key, value in result["summary"].items():
         print(f"{summary_labels.get(key, key.replace('_', ' ').capitalize())}: {value}")
     awards = result["awards"]
+    def print_result(name):
+        rule = rules[name]
+        if rule.scope == "showcase":
+            page = result["showcases"][name]
+            print(f"\n{name} · {page['day'] or 'All archive days'} · {page['messages']} shitposts")
+            for panel in rule.panels:
+                print_award(panel, page["panels"][panel.name])
+        else:
+            print_award(rule, awards[name])
+
     if not args.interactive:
-        for name, rows in awards.items():
-            print_award(rules[name], rows)
+        for name in awards:
+            print_result(name)
         return
     names = list(awards)
     for number, name in enumerate(names, 1):
@@ -426,6 +480,6 @@ def run_awards(args):
             index = int(selection) - 1
             if 0 <= index < len(names):
                 name = names[index]
-                print_award(rules[name], awards[name])
+                print_result(name)
                 continue
         print("Choose a number from the list.")

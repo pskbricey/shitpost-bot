@@ -46,5 +46,6 @@ export interface Filters {
   charlie: string;
   reaction: string;
   media: string;
+  tags: string;
   sort: string;
 }

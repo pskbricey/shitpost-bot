@@ -76,6 +76,21 @@ the text does not change scoring or minimum-post rules. Custom rules may omit
 `description` to leave the subtitle blank.
 
 Open `http://127.0.0.1:8765`. The grouped slide picker jumps to an award.
+Mentions use archived author names, including thread-only authors. For mentioned
+users, future captures also resolve IDs found in message text, attachments, and
+rich-text blocks across the saved history and thread replies. The archiver
+stores display name, real name, and username in `archive.json`'s `users` lookup,
+even when a profile photo is unavailable. The presentation prefers display name,
+then real name, then username. Mentioned people do not become award participants
+unless they have eligible posts. Unresolvable IDs remain in the message and can
+be retried on a later run. This covers the history available to the archiver,
+including retained older messages when resuming an existing archive.
+For mentioned
+people absent from the archive, place a `slack-usernames.json` file beside
+`archive.json`, mapping Slack user IDs to human-readable display names (without `@`). The export
+uses these as fallbacks and includes only identities mentioned in the snapshot.
+This cache keeps the static presentation usable offline. Archived names take
+precedence; the cache only supplies names missing from the archive.
 Use the arrow keys to reveal winners and move through the show.
 Individual post awards show the original
 winning post, including its caption, author, reactions, and available
@@ -148,7 +163,7 @@ ranks = 3
 min_messages = 3
 ```
 
-Each rule has a `name`, `scope`, and `metric`. `ranks` defaults to 1 and
+Each rule has a `name`, `scope`, and `metric`. For calculated awards, `ranks` defaults to 1 and
 `order` defaults to `"desc"`. Use `"asc"` for the lowest scores. For
 `brother` awards, `min_messages` defaults to 1. The `emoji` metric sums the
 specified reaction names.
@@ -172,12 +187,42 @@ enabled, `ranks` controls how many of those posts receive places (default 1).
 For example, `nominations = 5` and `ranks = 3` shows five nominees followed by
 three winners, using the winner-first `post_ids` order.
 
+For a custom award, tag posts into a curator group, choose a sort order (or
+arrange them with Move earlier/later in Curated order), then use **Copy top 3
+as award**. Paste the resulting entry into `default_awards.toml` or a separate
+file passed with `--rules awards.toml`, and regenerate the presentation.
+The first ID wins, followed by second and third:
+
+```toml
+[[awards]]
+name = "Curator's choice"
+description = "Our favorite moments"
+scope = "message"
+metric = "manual"
+post_ids = ["1796123456.000123", "1796123457.000124", "1796123458.000125"]
+```
+
+Replace these example IDs with IDs from your archive. **Copy ID** copies one
+quoted ID; **Copy matching IDs** copies a TOML-compatible array of all matching
+post IDs in the current sort order, including posts beyond the loaded page.
+Channel events are excluded. IDs are Slack timestamp strings (`ts`); keep the
+quotes and all decimal digits. These IDs identify messages within this channel.
+`manual` uses list order, requires `post_ids`, and shows placements without
+reaction scores. With `nominations` enabled, `ranks` limits the podium while
+`nominations` limits the preview. Without `nominations`, every ID gets a place
+and `ranks` does not truncate the list. Manual rules use the default `order = "desc"`.
+
+You can also add `post_ids` to any existing `message` or `reply` metric to rank
+only that set by reactions or another supported metric instead of list order.
+Unknown IDs and IDs outside the rule's eligible pool are errors. `message`
+accepts root posts and replies shared to the channel; use `reply` explicitly
+for thread replies. `post_ids` is not supported for `brother` awards.
 
 | Scope | Metrics |
 | --- | --- |
-| `brother` | `emoji`, `total_reactions`, `messages`, `ratio`, `approval_share`, `omegaluls_per_message`, `reactions_per_message`, `hits`, `hit_rate`, `charlie_dominated`, `divisive`, `best_message`, `replies`, `reply_omegaluls`, `omegaluls_per_reply`, `charlies_per_shitpost`, `permaban`, `one_hit_wonder`, `redemption`, `perfect_play` |
-| `message` | `emoji`, `total_reactions`, `replies`, `video_omegaluls` |
-| `reply` | `emoji`, `total_reactions`, `thread_margin` |
+| `brother` | `emoji`, `total_reactions`, `messages`, `ratio`, `approval_share`, `omegaluls_per_message`, `reactions_per_message`, `hits`, `hit_rate`, `charlie_dominated`, `divisive`, `best_message`, `replies`, `reply_omegaluls`, `omegaluls_per_reply`, `charlies_per_shitpost`, `permaban`, `one_hit_wonder`, `redemption`, `perfect_play`, `worst_run` |
+| `message` | `emoji`, `total_reactions`, `replies`, `video_omegaluls`, `manual` |
+| `reply` | `emoji`, `total_reactions`, `thread_margin`, `manual` |
 
 Perfect Play recognizes every brother with at least three shitposts
 and zero Charlies.
@@ -197,6 +242,36 @@ GET OUT ranks average Charlies per shitpost. Permaban ranks total Charlies
 divided by total Omegaluls, with at least 20 combined. Both awards require at
 least two shitposts.
 New scoring formulas can be added to the Python calculation module.
+
+Worst Run (`worst_run`) ranks each person's highest aggregate Charlies in a
+rolling window. Set `window_hours` to a positive whole number; the default award
+uses 2 hours. `min_messages` applies within the window (default award: 2), so one
+post alone cannot win. Both time endpoints are included, and every eligible
+shitpost in the window counts once. Thread-only replies are excluded. Windows
+can cross midnight; they are not aligned to clock hours. Each person appears
+once; tied people share a rank and tied windows for a person keep the earliest
+start. Zero-Charlie windows do not qualify.
+
+The score uses final captured reactions on posts made in that window, not the
+times reactions arrived. It measures aggregate Charlies, not a strict streak:
+zero-Charlie or successful posts do not break the run. Results include every
+post and its Charlie/Omegalul counts, plus how many had more Charlies than
+Omegaluls. The presentation reveals the top three from third to first, showing
+each run as a staggered cluster of full post cards. Cards stay chronological
+from left to right, then top to bottom, with sequence numbers. Earlier places
+remain visible as summaries below the featured run.
+
+Compare 1-, 2-, and 6-hour leaderboards using the reusable config:
+
+```sh
+uv run --locked slack-archiver awards archives/merged-2026-11-30/archive.json \
+  --rules worst-run-experiment.toml \
+  --award "Worst Run" --award "Worst Run (2 hours)" --award "Worst Run (6 hours)"
+```
+
+Use `--json` to export the post breakdowns or `--presentation PATH` to build
+slides. Copy a rule from `worst-run-experiment.toml` to change its name, window,
+minimum post count, or number of ranks for future archives.
 
 ## Local curator workspace
 
@@ -225,6 +300,9 @@ archive's capture database untouched.
 - Filter any feed by text, author, inclusive dates, time of day, minimum Omegaluls
   or Charlies, reaction name, and media presence. Times use the archive timezone;
   overnight ranges such as 22:00–06:00 work too. Filters carry between feeds.
+- Choose **Tags → Untagged only** to show posts that belong to no groups,
+  combined with the other filters and sorting. Tagging a post removes it from
+  this view immediately. Clear filters restores all posts in the current feed.
 - Choose curated order in a group to see its saved sequence. Other sort choices
   change only the view. Membership changes save immediately to SQLite; failed
   saves show an error. Conflicting edits from another tab require a reload.
@@ -246,7 +324,11 @@ npm --prefix curator run dev
 # In another terminal, run the Python server on its default port 8766.
 ```
 
-Vite proxies API and media requests to Python. Build and verify changes with:
+Dev ports are reserved separately: awards presentation at `http://127.0.0.1:8765/`,
+curator Python server at `http://127.0.0.1:8766/`, and curator Vite development UI
+at `http://127.0.0.1:5173/`. Vite fails if its port is occupied instead of silently
+switching ports. Vite proxies API and media requests to Python.
+Build and verify changes with:
 
 ```sh
 npm --prefix curator run build
@@ -272,3 +354,42 @@ included in both web exports. To regenerate, download that commit's `emoji.json`
 and run `python3 scripts/build_emoji_mapping.py /path/to/emoji.json`, then rebuild
 the curator and re-export the presentation. Run `node tests/test_emoji.cjs` to
 verify shortcode examples, aliases, modifiers, and unknown-name fallbacks.
+
+### One-page awards
+
+`scope = "showcase"` and `metric = "highlights"` create a single page of
+configurable award panels. These pages show every panel immediately, including
+tied winners, without nominees or podium reveals. Buzzer Beater uses the final
+capture day in the archive timezone: best performance is total Omegaluls,
+worst performance is total Charlies, and the two post panels use
+Omegalul and Charlie counts. All channel posts qualify, including broadcasts;
+thread-only replies are excluded.
+
+Reuse the layout in a rules TOML file:
+
+```toml
+[[awards]]
+name = "Another special award"
+scope = "showcase"
+metric = "highlights"
+day = "last" # Or an ISO date such as "2026-11-30"; omit for the full archive.
+description = "The final push"
+
+[[awards.panels]]
+name = "Busiest brother"
+description = "Most shitposts"
+scope = "brother"
+metric = "messages"
+
+[[awards.panels]]
+name = "Biggest post"
+description = "Most total reactions"
+scope = "message"
+metric = "total_reactions"
+```
+
+Panels accept ordinary award metrics, reaction names, minimum post counts, and
+sort order. They use one winning rank and cannot have nominations or manual
+ordering. `day = "last"` uses the capture cutoff (or collection timestamp), falling
+back to the final channel-post date when capture metadata is absent. An empty
+capture day stays empty rather than selecting an earlier day.

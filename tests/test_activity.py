@@ -1,7 +1,11 @@
 """Channel activity export must agree with the awards' canonical post pool."""
 import unittest
+import json
+import tempfile
+from pathlib import Path
+from hashlib import sha256
 from slack_archiver.awards import calculate
-from slack_archiver.presentation import activity_posts
+from slack_archiver.presentation import activity_posts, write_presentation
 
 
 class ActivityTests(unittest.TestCase):
@@ -35,6 +39,43 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual(sum(p['omegaluls'] for p in posts), summary['omegaluls'])
         self.assertEqual(sum(p['charlies'] for p in posts), summary['charlies'])
         self.assertEqual(sum(p['total_reactions'] for p in posts), summary['total_reactions'])
+
+    def test_calendar_exports_originals_in_order_and_nested_attachments(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            receipts = []
+            (root / "media").mkdir()
+            for identifier, mime, contents in [("F2", "video/mp4", b"video"),
+                                                ("F1", "image/heic", b"heic"),
+                                                ("F3", "application/pdf", b"pdf")]:
+                (root / "media" / identifier).write_bytes(contents)
+                receipts.append({"kind": "slack_file", "id": identifier, "path": "media/" + identifier,
+                                 "mime_type": mime, "bytes": len(contents),
+                                 "sha256": sha256(contents).hexdigest()})
+            snapshot = {"manifest": {"assets": receipts}, "messages": [
+                {"ts": "2", "text": "Original <https://example.com|link>",
+                 "files": [{"id": "F2", "name": "movie.mp4"}, {"id": "F1", "name": "photo.heic"}],
+                 "attachments": [{"author_name": "Shared author", "text": "Quoted text",
+                                  "files": [{"id": "F3", "name": "doc.pdf"}, {"id": "F2"}]}],
+                 "reactions": {"omegalul": 2}},
+                {"ts": "1", "files": [{"id": "MISSING", "name": "missing.png"}]},
+                {"ts": "3", "thread_ts": "2", "text": "thread only"},
+            ]}
+            output = root / "site"
+            write_presentation(output, root / "archive.json", snapshot,
+                               {"summary": {}, "brothers": [], "awards": {}}, [])
+            data = json.loads((output / "awards.json").read_text())
+            self.assertEqual([p["ts"] for p in data["activity"]], ["1", "2"])
+            post = data["activity"][1]
+            self.assertEqual(post["caption"], snapshot["messages"][0]["text"])
+            self.assertEqual([m["asset"] for m in post["media"]],
+                             ["slack_file/F2", "slack_file/F1", "slack_file/F3"])
+            self.assertEqual(post["previews"][0]["text"], "Quoted text")
+            self.assertEqual(post["reactions"][0]["count"], 2)
+            self.assertIsNone(data["activity"][0]["media"][0]["asset"])
+            for receipt in receipts:
+                asset = data["assets"]["slack_file/" + receipt["id"]]
+                self.assertEqual((output / asset["url"]).read_bytes(), (root / receipt["path"]).read_bytes())
 
     def test_local_dates_across_dst_and_safe_links(self):
         snapshot = {"manifest": {"timezone": "America/New_York"}, "messages": {

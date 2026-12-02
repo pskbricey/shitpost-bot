@@ -1,22 +1,6 @@
 # Default award rules, evaluated in the order listed.
 
 [[awards]]
-name = "Most omegaluls"
-description = "Omegaluls across their shitposts"
-scope = "brother"
-metric = "emoji"
-ranks = 3
-emojis = ["omegalul"]
-
-[[awards]]
-name = "Most zodiac Charlies"
-description = "Charlies across their shitposts"
-scope = "brother"
-metric = "emoji"
-ranks = 3
-emojis = ["zodiac_charlie"]
-
-[[awards]]
 name = "Spray and Pray"
 description = "Most shitposts with at least one reaction"
 scope = "brother"
@@ -31,14 +15,8 @@ metric = "perfect_play"
 min_messages = 3
 
 [[awards]]
-name = "Most shitposts"
-description = "Total shitposts shared to the channel"
-scope = "brother"
-metric = "messages"
-ranks = 3
-
-[[awards]]
 name = "Actually Funny"
+nominations = 5
 description = "Highest average Omegaluls per shitpost · 3+ shitposts"
 scope = "brother"
 metric = "omegaluls_per_message"
@@ -47,6 +25,7 @@ min_messages = 3
 
 [[awards]]
 name = "F for Effort"
+nominations = 5
 description = "Lowest average Omegaluls per shitpost · 2+ shitposts"
 scope = "brother"
 metric = "omegaluls_per_message"
@@ -85,6 +64,15 @@ metric = "charlie_dominated"
 ranks = 3
 
 [[awards]]
+name = "Worst Run"
+description = "Most Charlies across one person's shitposts within 2 hours · 2+ shitposts in the window"
+scope = "brother"
+metric = "worst_run"
+window_hours = 2
+min_messages = 2
+ranks = 3
+
+[[awards]]
 name = "Pussy Award"
 description = "Average Omegaluls per thread reply · 3+ thread replies"
 scope = "brother"
@@ -101,12 +89,14 @@ ranks = 3
 
 [[awards]]
 name = "Reaction Farmer"
+nominations = 5
 description = "Highest total reactions on one shitpost"
 scope = "message"
 metric = "total_reactions"
 
 [[awards]]
 name = "Funniest Shitposts"
+nominations = 5
 description = "Omegaluls on one shitpost"
 scope = "message"
 metric = "emoji"
@@ -115,11 +105,21 @@ emojis = ["omegalul"]
 
 [[awards]]
 name = "Unfunniest Shitposts"
+nominations = 5
 description = "Charlies on one shitpost"
 scope = "message"
 metric = "emoji"
 ranks = 3
 emojis = ["zodiac_charlie"]
+
+[[awards]]
+name = "Most Israel Flag Reacts"
+description = "Israel flag reactions on one shitpost"
+scope = "message"
+metric = "emoji"
+emojis = ["flag-il"]
+nominations = 5
+ranks = 3
 
 [[awards]]
 name = "One-hit wonder"
@@ -128,7 +128,8 @@ scope = "brother"
 metric = "one_hit_wonder"
 
 [[awards]]
-name = "Redemption arc"
+name = "Most Improved"
+nominations = 5
 description = "Increase in average Omegaluls per shitpost from the first half to the second half · 4+ shitposts"
 scope = "brother"
 metric = "redemption"
@@ -141,8 +142,98 @@ scope = "reply"
 metric = "thread_margin"
 
 [[awards]]
-name = "Most Relatable"
-description = "“This” reactions across their shitposts"
+name = "Brandon Noll Award"
+description = "Highest Effort Shitpost"
+scope = "message"
+metric = "manual"
+post_ids = [
+  "1791741625.279779",
+]
+
+[[awards]]
+name = "Best Sefton Post"
+description = "A Rush Chair from Phi Sigma Kappa"
+scope = "message"
+metric = "manual"
+nominations = 5
+ranks = 3
+post_ids = [
+  "1788298371.868069",
+  "1795381359.762679",
+  "1788559437.172309",
+  "1788364519.436819",
+  "1793158291.406979"
+]
+
+
+[[awards]]
+name = "Best Jewpost"
+description = "Netanyahu's greatest warrior"
+scope = "message"
+metric = "manual"
+nominations = 5
+ranks = 3
+post_ids = ["1794356726.550889","1792599118.107729","1795270665.538309","1790296289.083689","1793235324.095839"]
+
+[[awards]]
+name = "Best Brother Slander"
+description = "Lowkey just call it best jew slander"
+scope = "message"
+metric = "manual"
+nominations = 5
+ranks = 3
+post_ids = ["1792024960.958739","1794622109.465439","1793229856.335739","1791477979.703919","1791478494.007709"]
+
+[[awards]]
+name = "Best Len Content"
+description = "Glorious advisor"
+scope = "message"
+metric = "manual"
+nominations = 3
+ranks = 3
+post_ids = ["1791414664.577169","1792022289.691569","1793840325.099579"]
+
+[[awards]]
+name = "Best Ritualposting"
+description = "Sum sum radius"
+scope = "message"
+metric = "manual"
+nominations = 5
+ranks = 3
+post_ids = ["1791640923.360199","1791639129.506979","1791640123.321709","1791641696.265409","1791638614.045409"]
+
+# Reusable one-page award: panels use the same metrics as ordinary awards.
+[[awards]]
+name = "Buzzer Beater"
+description = "One last day. One last chance."
+scope = "showcase"
+metric = "highlights"
+day = "last"
+
+[[awards.panels]]
+name = "Best performance"
+description = "Total Omegaluls"
 scope = "brother"
 metric = "emoji"
-emojis = ["this_word"]
+emojis = ["omegalul"]
+
+[[awards.panels]]
+name = "Worst performance"
+description = "Total Charlies"
+scope = "brother"
+metric = "emoji"
+emojis = ["zodiac_charlie"]
+
+[[awards.panels]]
+name = "Best post"
+description = "Most Omegaluls"
+scope = "message"
+metric = "emoji"
+emojis = ["omegalul"]
+
+[[awards.panels]]
+name = "Worst post"
+description = "Most Charlies"
+scope = "message"
+metric = "emoji"
+emojis = ["zodiac_charlie"]

@@ -1,5 +1,6 @@
 import { emojiText } from "../../src/slack_archiver/emoji.js";
 import { TagPicker } from "./TagPicker";
+import { CopyButton } from "./CopyButton";
 import { useState, type ReactNode } from "react";
 import type { Archive, Group, Message, Post } from "./types";
 function Emoji({ name, archive }: { name: string; archive: Archive }) {
@@ -145,6 +146,7 @@ export function PostCard({
     <article>
       <MessageView message={post} archive={archive} />
       <footer>
+        <CopyButton text={JSON.stringify(post.ts)}>Copy ID</CopyButton>
         <TagPicker
           groups={groups}
           postId={post.ts}

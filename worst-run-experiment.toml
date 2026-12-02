@@ -1,0 +1,27 @@
+# Compare rolling windows with one best run per person in each leaderboard.
+[[awards]]
+name = "Worst Run"
+description = "Most Charlies across one person's shitposts within 1 hour · 2+ shitposts in the window"
+scope = "brother"
+metric = "worst_run"
+window_hours = 1
+min_messages = 2
+ranks = 3
+
+[[awards]]
+name = "Worst Run (2 hours)"
+description = "Most Charlies across one person's shitposts within 2 hours · 2+ shitposts in the window"
+scope = "brother"
+metric = "worst_run"
+window_hours = 2
+min_messages = 2
+ranks = 3
+
+[[awards]]
+name = "Worst Run (6 hours)"
+description = "Most Charlies across one person's shitposts within 6 hours · 2+ shitposts in the window"
+scope = "brother"
+metric = "worst_run"
+window_hours = 6
+min_messages = 2
+ranks = 3

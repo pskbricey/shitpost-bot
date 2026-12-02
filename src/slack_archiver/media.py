@@ -77,12 +77,30 @@ def register(archive, kind, key, metadata):
     )
 
 
+def mentioned_users(value):
+    """Find mentions in message text, attachment text, and rich-text blocks."""
+    if isinstance(value, str):
+        return set(re.findall(r"<@([UW][A-Z0-9]+)(?:\|[^<>]*)?>", value))
+    if isinstance(value, list):
+        return set().union(*(mentioned_users(child) for child in value))
+    if isinstance(value, dict):
+        users = set()
+        if value.get("type") == "user" and re.fullmatch(r"[UW][A-Z0-9]+", value.get("user_id") or ""):
+            users.add(value["user_id"])
+        for child in value.values():
+            users.update(mentioned_users(child))
+        return users
+    return set()
+
+
 def index_messages(archive):
     with archive.db:
         for record in archive.records():
             author = record.get("user")
             if author and re.fullmatch(r"[UW][A-Z0-9]+", author):
                 register(archive, "profile", author, {})
+            for user in mentioned_users(record):
+                register(archive, "profile", user, {})
             for emoji in record["reactions"]:
                 register(archive, "emoji", emoji, {})
             for file in record.get("files", []):
@@ -269,8 +287,16 @@ class Assets:
         profile = user.get("profile") or {}
         url = next((profile[f"image_{size}"] for size in ("original", 1024, 512, 192, 72)
                     if profile.get(f"image_{size}")), None)
-        name = profile.get("display_name") or profile.get("real_name") or user.get("real_name") or key
-        self.save("profile", key, url, {"display_name": name})
+        metadata = {
+            "display_name": profile.get("display_name") or "",
+            "real_name": profile.get("real_name") or user.get("real_name") or "",
+            "username": user.get("name") or "",
+        }
+        # Identity must survive missing avatars and failed image downloads.
+        with self.archive.db:
+            self.archive.db.execute("UPDATE assets SET metadata = ? WHERE kind = 'profile' AND key = ?",
+                                    (encode(metadata), key))
+        self.save("profile", key, url, metadata)
 
     def reaction(self, key):
         if self.emoji is None:

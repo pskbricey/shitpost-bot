@@ -8,8 +8,8 @@ from zipfile import ZipFile
 
 from slack_archiver.archive import Archive, Settings, slack_time
 from slack_archiver.cli import capture, main
-from slack_archiver.media import Assets, Downloads
-from slack_archiver.slack import page
+from slack_archiver.media import Assets, Downloads, MediaFailure
+from slack_archiver.slack import SlackFailure, page
 
 
 SETTINGS = Settings.parse({
@@ -74,6 +74,45 @@ class FakeDownloads:
 
 
 class ArchiverTest(unittest.TestCase):
+    def test_mentions_export_names_even_without_avatar_or_channel_posts(self):
+        parent = message(PARENT, reply_count=1, text="Hello <@U456> <@U456|Old name> <@U000>",
+                         blocks=[{"type": "rich_text", "elements": [{"type": "user", "user_id": "W123"}]}],
+                         attachments=[{"text": "Also <@U789>"}])
+        reply = message(REPLY, thread_ts=PARENT, text="Thread mention <@U789>")
+
+        class MentionSlack(FakeSlack):
+            def __call__(self, method, **params):
+                if method != "users_info":
+                    return super().__call__(method, **params)
+                self.calls.append((method, params))
+                user = params["user"]
+                if user == "U000":
+                    raise SlackFailure(method, "user_not_found")
+                return {"user": {"name": f"handle.{user}", "profile": {
+                    "display_name": "Mentioned Name" if user == "U456" else "",
+                    "real_name": "Thread Name" if user == "U789" else "",
+                    "image_original": "https://example.com/photo.png" if user == "U789" else None,
+                }}}
+
+        class FailedPhotos(FakeDownloads):
+            def save(self, *args):
+                raise MediaFailure("http_404")
+
+        with tempfile.TemporaryDirectory() as folder, Archive(Path(folder), SETTINGS) as archive:
+            api = MentionSlack([response([parent])], [response([parent, reply])])
+            with patch("slack_archiver.cli.utcnow", return_value=FIRST):
+                capture(archive, lambda: "xoxb-test", lambda _: api, lambda _: FailedPhotos())
+            data = json.loads((archive.root / "archive.json").read_text())
+            self.assertEqual(data["users"]["U456"]["display_name"], "Mentioned Name")
+            self.assertEqual(data["users"]["U789"]["real_name"], "Thread Name")
+            self.assertEqual(data["users"]["W123"]["username"], "handle.W123")
+            self.assertNotIn("U000", data["users"])
+            self.assertEqual(data["messages"][0]["name"], "handle.U123")
+            self.assertEqual(sorted(params["user"] for method, params in api.calls if method == "users_info"),
+                             ["U000", "U123", "U456", "U789", "W123"])
+            with ZipFile(archive.root / "capture-first.zip") as zipped:
+                self.assertEqual(json.loads(zipped.read("archive.json"))["users"], data["users"])
+
     def test_scaffold_recovers_and_rejects_conflicts(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

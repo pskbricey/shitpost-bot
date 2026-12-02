@@ -26,7 +26,6 @@ const announcement = document.getElementById("announcement");
 const controls = document.getElementById("controls");
 const mode = document.getElementById("mode");
 const jump = document.getElementById("jump");
-const sound = document.getElementById("sound");
 const progress = document.getElementById("progress");
 const back = document.getElementById("back");
 const next = document.getElementById("next");
@@ -39,72 +38,6 @@ let exploring = false;
 let person = brothers[0]?.user || "";
 let comparison = "";
 let showPcShare = false;
-let audio;
-let volume;
-let beat;
-let soundOn = false;
-let step = 0;
-
-function tone(note, when, duration, level, wave = "sine") {
-  const oscillator = audio.createOscillator();
-  const envelope = audio.createGain();
-  oscillator.type = wave;
-  oscillator.frequency.value = 440 * 2 ** ((note - 69) / 12);
-  envelope.gain.setValueAtTime(0, when);
-  envelope.gain.linearRampToValueAtTime(level, when + 0.025);
-  envelope.gain.exponentialRampToValueAtTime(0.001, when + duration);
-  oscillator.connect(envelope).connect(volume);
-  oscillator.start(when);
-  oscillator.stop(when + duration + 0.02);
-}
-
-function tick() {
-  const chords = [[45, 60, 64, 67], [41, 57, 60, 64], [48, 59, 62, 67], [43, 59, 62, 65]];
-  const chord = chords[Math.floor(step / 8)];
-  const when = audio.currentTime + 0.025;
-  if (step % 4 === 0) tone(chord[0], when, 0.45, 0.15, "triangle");
-  tone(chord[[1, 2, 3, 2, 1, 3, 2, 3][step % 8]], when, 0.21, 0.064);
-  step = (step + 1) % 32;
-}
-
-function syncSound() {
-  clearInterval(beat);
-  if (!audio) return;
-  const active = soundOn && !exploring && !document.hidden;
-  volume.gain.setTargetAtTime(active ? 0.5 : 0, audio.currentTime, 0.03);
-  if (active) {
-    tick();
-    beat = setInterval(tick, 246);
-  }
-}
-
-function fanfare(rank) {
-  if (!soundOn || document.hidden) return;
-  const notes = rank === 1 ? [72, 76, 79, 84] : [64, 67, 72];
-  notes.forEach((note, index) => tone(note, audio.currentTime + 0.03 + index * 0.075, 0.43, 0.24, "triangle"));
-}
-
-sound.addEventListener("click", async () => {
-  soundOn = !soundOn;
-  if (soundOn) {
-    try {
-      if (!audio) {
-        audio = new AudioContext();
-        volume = audio.createGain();
-        volume.gain.value = 0;
-        volume.connect(audio.destination);
-      }
-      await audio.resume();
-    } catch {
-      soundOn = false;
-    }
-  }
-  sound.setAttribute("aria-pressed", soundOn);
-  sound.textContent = soundOn ? "Sound on" : "Sound off";
-  syncSound();
-});
-document.addEventListener("visibilitychange", syncSound);
-
 function node(tag, className, content) {
   const element = document.createElement(tag);
   if (className) element.className = className;
@@ -126,7 +59,7 @@ function score(value, metric) {
   if (value == null) return "—";
   if (value === "Infinity") return "∞";
   if (metric === "elo") return new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(value);
-  return ["hit_rate", "approval_share"].includes(metric)
+  return ["hit_rate", "approval_share", "thread_only_share"].includes(metric)
     ? percent.format(value) : numbers.format(value);
 }
 
@@ -188,6 +121,9 @@ function captionNodes(text) {
 }
 
 function scoreContext(row, metric) {
+  if (metric === "thread_only_share") {
+    return `${score(row.thread_only_messages)} of ${score(row.total_messages)} messages posted only in threads`;
+  }
   if (metric === "worst_run") {
     const format = new Intl.DateTimeFormat(undefined, {timeZone: data.timezone,
       month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
@@ -1522,7 +1458,6 @@ function goTo(index, revealAll = false) {
 
 function toggleMode() {
   exploring = !exploring;
-  syncSound();
   render();
   stage.focus();
   window.scrollTo(0, 0);
@@ -1533,7 +1468,6 @@ function advance() {
   if (award && revealed < ranksFor(award).length) {
     revealed += 1;
     const rank = ranksFor(award)[revealed - 1];
-    fanfare(rank);
     render(rank);
     const names = award.rows.filter(row => row.rank === rank).map(name);
     if (award.rows.length === 1) {

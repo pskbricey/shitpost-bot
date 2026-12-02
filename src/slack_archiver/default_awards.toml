@@ -1,31 +1,9 @@
 # Default award rules, evaluated in the order listed.
 
-[[awards]]
-name = "Spray and Pray"
-description = "Most shitposts with at least one reaction"
-scope = "brother"
-metric = "reacted_messages"
-ranks = 3
 
-[[awards]]
-name = "Perfect Play"
-description = "Zero Charlies · 3+ shitposts"
-scope = "brother"
-metric = "perfect_play"
-min_messages = 3
-
-[[awards]]
-name = "Actually Funny"
-nominations = 5
-description = "Highest average Omegaluls per shitpost · 3+ shitposts"
-scope = "brother"
-metric = "omegaluls_per_message"
-ranks = 3
-min_messages = 3
 
 [[awards]]
 name = "F for Effort"
-nominations = 5
 description = "Lowest average Omegaluls per shitpost · 2+ shitposts"
 scope = "brother"
 metric = "omegaluls_per_message"
@@ -50,18 +28,54 @@ ranks = 3
 min_messages = 2
 
 [[awards]]
+name = "Consistently Shit"
+description = "Shitposts that received more Charlies than Omegaluls"
+scope = "brother"
+metric = "charlie_dominated"
+ranks = 3
+
+[[awards]]
+name = "Spray and Pray"
+description = "Most shitposts with at least one reaction"
+scope = "brother"
+metric = "reacted_messages"
+ranks = 3
+
+[[awards]]
 name = "Banger Hunter"
 description = "Shitposts that received 20 or more Omegaluls"
 scope = "brother"
 metric = "hits"
 ranks = 3
 
+
+
 [[awards]]
-name = "Consistently Shit"
-description = "Shitposts that received more Charlies than Omegaluls"
+name = "Pussy Award"
+description = "Highest share of messages posted only in threads · 10+ messages · replies sent to the channel count as public"
 scope = "brother"
-metric = "charlie_dominated"
+metric = "thread_only_share"
 ranks = 3
+min_messages = 10
+
+
+[[awards]]
+name = "Actually Funny"
+nominations = 5
+description = "Highest average Omegaluls per shitpost · 3+ shitposts"
+scope = "brother"
+metric = "omegaluls_per_message"
+ranks = 3
+min_messages = 3
+
+[[awards]]
+name = "Shit Posts"
+nominations = 5
+description = "Charlies on one shitpost"
+scope = "message"
+metric = "emoji"
+ranks = 3
+emojis = ["zodiac_charlie"]
 
 [[awards]]
 name = "Worst Run"
@@ -70,21 +84,6 @@ scope = "brother"
 metric = "worst_run"
 window_hours = 2
 min_messages = 2
-ranks = 3
-
-[[awards]]
-name = "Pussy Award"
-description = "Average Omegaluls per thread reply · 3+ thread replies"
-scope = "brother"
-metric = "omegaluls_per_reply"
-ranks = 3
-min_messages = 3
-
-[[awards]]
-name = "Best Video Shitpost"
-description = "Omegaluls on one video shitpost"
-scope = "message"
-metric = "video_omegaluls"
 ranks = 3
 
 [[awards]]
@@ -103,17 +102,16 @@ metric = "emoji"
 ranks = 3
 emojis = ["omegalul"]
 
-[[awards]]
-name = "Unfunniest Shitposts"
-nominations = 5
-description = "Charlies on one shitpost"
-scope = "message"
-metric = "emoji"
-ranks = 3
-emojis = ["zodiac_charlie"]
 
 [[awards]]
-name = "Most Israel Flag Reacts"
+name = "Best Video Shitpost"
+description = "Omegaluls on one video shitpost"
+scope = "message"
+metric = "video_omegaluls"
+ranks = 3
+
+[[awards]]
+name = "Tel Aviv Approves"
 description = "Israel flag reactions on one shitpost"
 scope = "message"
 metric = "emoji"
@@ -122,10 +120,23 @@ nominations = 5
 ranks = 3
 
 [[awards]]
+name = "Thread Thief"
+description = "Omegaluls on a thread reply minus Omegaluls on its parent post"
+scope = "reply"
+metric = "thread_margin"
+
+[[awards]]
 name = "One-hit wonder"
 description = "Omegaluls on their only shitpost"
 scope = "brother"
 metric = "one_hit_wonder"
+
+[[awards]]
+name = "Perfect Play"
+description = "Zero Charlies · 3+ shitposts"
+scope = "brother"
+metric = "perfect_play"
+min_messages = 3
 
 [[awards]]
 name = "Most Improved"
@@ -135,20 +146,7 @@ scope = "brother"
 metric = "redemption"
 min_messages = 4
 
-[[awards]]
-name = "Ratio"
-description = "Omegaluls on a thread reply minus Omegaluls on its parent post"
-scope = "reply"
-metric = "thread_margin"
 
-[[awards]]
-name = "Brandon Noll Award"
-description = "Highest Effort Shitpost"
-scope = "message"
-metric = "manual"
-post_ids = [
-  "1791741625.279779",
-]
 
 [[awards]]
 name = "Best Sefton Post"
@@ -177,7 +175,7 @@ post_ids = ["1794356726.550889","1792599118.107729","1795270665.538309","1790296
 
 [[awards]]
 name = "Best Brother Slander"
-description = "Lowkey just call it best jew slander"
+description = "Lowkey just call it best jew/midget slander"
 scope = "message"
 metric = "manual"
 nominations = 5
@@ -201,6 +199,16 @@ metric = "manual"
 nominations = 5
 ranks = 3
 post_ids = ["1791640923.360199","1791639129.506979","1791640123.321709","1791641696.265409","1791638614.045409"]
+
+
+[[awards]]
+name = "Brandon Noll Award"
+description = "Highest Effort Shitpost"
+scope = "message"
+metric = "manual"
+post_ids = [
+  "1791741625.279779",
+]
 
 # Reusable one-page award: panels use the same metrics as ordinary awards.
 [[awards]]

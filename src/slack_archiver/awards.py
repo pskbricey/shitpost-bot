@@ -40,6 +40,7 @@ BROTHER_METRICS = {
     "divisive", "best_message", "replies", "one_hit_wonder", "redemption",
     "approval_share", "emoji", "perfect_play", "reply_omegaluls", "omegaluls_per_reply",
     "charlies_per_shitpost", "permaban", "worst_run",
+    "thread_only_share",
 }
 METRICS = {
     "showcase": {"highlights"},
@@ -289,6 +290,7 @@ def calculate(snapshot, rules, *, day=None):
     included = []
     replies = []
     replies_by_author = defaultdict(list)
+    messages_by_author = defaultdict(list)
     totals = Counter()
     brothers = defaultdict(list)
     zone = ZoneInfo((snapshot.get("manifest") or {}).get("timezone") or "UTC")
@@ -299,6 +301,8 @@ def calculate(snapshot, rules, *, day=None):
         subtype = row.get("subtype")
         if row.get("service_notice") or subtype in NOTICES | {"slackbot_response"} or is_deleted_placeholder(row):
             continue
+        if row.get("user"):
+            messages_by_author[row["user"]].append(row)
         parent_ts = row.get("thread_ts")
         if parent_ts:
             replies.append(message_candidate(row, by_ts.get(parent_ts)))
@@ -331,6 +335,14 @@ def calculate(snapshot, rules, *, day=None):
         ],
     }
     candidates["omegaluls_per_reply"] = candidates["reply_omegaluls"]
+    candidates["thread_only_share"] = []
+    for user, rows in messages_by_author.items():
+        thread_only = sum(bool(row.get("thread_ts")) and not row.get("shared_to_channel")
+                          and row.get("subtype") not in BROADCAST for row in rows)
+        candidates["thread_only_share"].append((
+            {"thread_only_share": Fraction(thread_only, len(rows)), "messages": len(rows)},
+            {"name": rows[-1].get("name"), "user": user, "thread_only_messages": thread_only,
+             "total_messages": len(rows)}, Counter()))
     rules = list(rules)
     showcases = {}
     for rule in rules:

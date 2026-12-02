@@ -94,8 +94,8 @@ precedence; the cache only supplies names missing from the archive.
 Use the arrow keys to reveal winners and move through the show.
 Individual post awards show the original
 winning post, including its caption, author, reactions, and available
-archived images or videos. Click an image to enlarge it. **Sound off** turns on
-the soundtrack and reveal cues. The final slide leads to the stats explorer.
+archived images or videos. Click an image to enlarge it. The final slide leads
+to the stats explorer.
 Its Season replay tab plots five people across the semester, with a metric
 selector, minimum-post filter, date scrubber, and playback. The five are selected on
 each replay date, and newcomers reuse departing leaders’ colors. Eligibility

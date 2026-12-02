@@ -396,7 +396,8 @@ function packedCloud(cards, animate, className, label, ordered = false) {
 
 function nominationSlide(wrap, award) {
   wrap.classList.add("nomination-slide");
-  wrap.append(slideHeading(award.name, "Nominees · Who’s your pick?"));
+  const description = [award.description, "Nominees · Who’s your pick?"].filter(Boolean).join(" · ");
+  wrap.append(slideHeading(award.name, description));
   const rows = award.nominees || [];
   if (!rows.length) {
     wrap.append(node("p", "muted", "No qualifying nominees."));

@@ -161,7 +161,7 @@ def brother_candidate(rows, split):
     hits = sum(score >= 20 for score in omegaluls)
     metrics = {
         "messages": size,
-        "elo": 1000 + 100 * Fraction(positive - 2 * negative, size + 15),
+        "elo": 1000 + 100 * Fraction(positive - 2 * negative, size + 10),
         "total_reactions": reactions.total(),
         "ratio": divide(positive, negative),
         "approval_share": divide(positive, positive + negative),

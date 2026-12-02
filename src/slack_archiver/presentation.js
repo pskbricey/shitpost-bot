@@ -16,7 +16,7 @@ try {
 }
 const { brothers, assets, period, captured, summary, timezone } = data;
 for (const row of brothers) {
-  row.elo = 1000 + 100 * (row.omegaluls - 2 * row.charlies) / (row.messages + 15);
+  row.elo = 1000 + 100 * (row.omegaluls - 2 * row.charlies) / (row.messages + 10);
 }
 const awards = data.awards.flatMap(award => award.nominations
   ? [{ ...award, nominationSlide: true }, award] : [award]);
@@ -58,7 +58,7 @@ function name(row) {
 function score(value, metric) {
   if (value == null) return "—";
   if (value === "Infinity") return "∞";
-  if (metric === "elo") return new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(value);
+  if (metric === "elo") return new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(value);
   return ["hit_rate", "approval_share", "thread_only_share"].includes(metric)
     ? percent.format(value) : numbers.format(value);
 }
@@ -538,7 +538,7 @@ const metrics = [
 ];
 
 function eloNote() {
-  return node("p", "muted", "* Shitpost Elo = 1,000 + 100 × (O − 2C) / (P + 15). O = total Omegaluls, C = total Charlies, P = shitposts, including zero-reaction posts. Each Charlie offsets two Omegaluls. The +15 pulls small samples toward 1,000 and gives posting volume diminishing returns. Thread-only replies are excluded.");
+  return node("p", "muted", "* Shitpost Elo = 1,000 + 100 × (O − 2C) / (P + 10). O = total Omegaluls, C = total Charlies, P = shitposts, including zero-reaction posts. Each Charlie offsets two Omegaluls. The +10 pulls small samples toward 1,000 and gives posting volume diminishing returns. Thread-only replies are excluded.");
 }
 
 const activity = data.activity || [];

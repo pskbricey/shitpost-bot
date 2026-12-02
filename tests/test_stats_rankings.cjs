@@ -41,10 +41,10 @@ assert.deepEqual(select.children.map(option => option.value), [
   'omegaluls_per_message', 'hits', 'hit_rate', 'best_message', 'charlie_dominated',
 ], 'Every comparison metric is available');
 const rows = () => find(wrap, el => el.tag === 'tbody').children;
-assert.equal(rows()[0].children[1].children[0].children[1].text, 'Trey');
-assert.equal(rows()[0].children[2].text, '1,672.4');
-assert.equal(rows()[1].children[1].children[0].children[1].text, 'Jackson Griffith');
-assert(find(wrap, el => el.text.includes('(P + 15)')), 'Leaderboard explains formula');
+assert.equal(rows()[0].children[1].children[0].children[1].text, 'Jackson Griffith');
+assert.equal(rows()[0].children[2].text, '1,881');
+assert.equal(rows()[1].children[1].children[0].children[1].text, 'Trey');
+assert(find(wrap, el => el.text.includes('(P + 10)')), 'Leaderboard explains formula');
 for (const option of select.children) {
   select.value = option.value;
   select.listeners.change();
@@ -65,8 +65,8 @@ const trey = data.brothers.find(row => row.name === 'Trey');
 const jackson = data.brothers.find(row => row.name === 'Jackson Griffith');
 const sheet = context.statsTable([trey, jackson]);
 const elo = find(sheet, el => el.tag === 'tr' && el.children[0]?.text === 'Shitpost Elo*');
-assert.equal(elo.children[1].text, '1,672.4');
-assert.equal(elo.children[2].text, '1,671.4');
+assert.equal(elo.children[1].text, '1,813');
+assert.equal(elo.children[2].text, '1,881');
 const negative = context.statsTable([{name: 'Negative', elo: -100}, {name: 'Neutral', elo: 1000}]);
 assert.equal(find(negative, el => el.tag === 'meter').min, -100);
-console.log('Stats rankings passed: +15 Elo, all dropdown metrics, ties, missing/infinite ratios, comparison values and profile navigation.');
+console.log('Stats rankings passed: +10 Elo, all dropdown metrics, ties, missing/infinite ratios, comparison values and profile navigation.');

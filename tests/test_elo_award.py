@@ -22,6 +22,6 @@ class EloAwardTests(unittest.TestCase):
         self.assertEqual([(row["rank"], row["user"]) for row in podium],
                          [(1, "A"), (2, "B"), (3, "C")])
         self.assertEqual([row["score"] for row in podium],
-                         [1000 + 100 * 32 / 17, 1125, 1062.5])
+                         [1000 + 100 * 32 / 12, 1000 + 100 * 20 / 11, 1000 + 100 * 10 / 11])
         brothers = {row["user"]: row for row in result["brothers"]}
-        self.assertEqual(brothers["D"]["elo"], 875)
+        self.assertAlmostEqual(brothers["D"]["elo"], 1000 - 100 * 20 / 11)

@@ -146,8 +146,6 @@ meter{width:100%;height:.65rem;grid-column:1/-1;accent-color:var(--ruby)}
 #back span{transform:rotate(-135deg)}
 .podium{margin-top:1rem;max-width:46rem}
 .base{padding:.5rem;text-align:center;align-content:center;line-height:1.15}
-.award-reactions{font-size:.875rem;line-height:1.4;text-align:center;color:var(--muted)}
-.award-reactions p{margin:.3rem 0;overflow-wrap:anywhere}
 .winner-cloud{position:relative;width:100%;min-width:0;margin:.5rem 0;overflow:hidden}
 .nomination-slide{flex:none}
 .nomination-cloud.winner-cloud{max-width:64rem;margin:2rem auto}

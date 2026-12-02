@@ -250,18 +250,12 @@ function postCard(row, metric, blind = false) {
   });
   if (attachments.childElementCount) body.append(attachments);
   const reactions = node("div", "reactions");
-  const extraReactions = node("div", "reactions");
-  (blind ? [] : message.reactions).forEach((reaction, index) => {
+  (blind ? [] : message.reactions).forEach(reaction => {
     const chip = node("span", "reaction");
     chip.append(emoji(reaction.name, reaction.image), node("span", "", score(reaction.count)));
-    (index < 8 ? reactions : extraReactions).append(chip);
+    reactions.append(chip);
   });
   if (reactions.childElementCount) body.append(reactions);
-  if (extraReactions.childElementCount) {
-    const details = node("details", "reaction-details");
-    details.append(node("summary", "", `Show ${extraReactions.childElementCount} more reaction types`), extraReactions);
-    body.append(details);
-  }
   card.append(body);
   return card;
 }

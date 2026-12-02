@@ -106,8 +106,6 @@ main:has(.post-slide){padding-block:clamp(.65rem,2svh,1.5rem)}
 .post-title h1{font-size:clamp(1.5rem,min(5vw,7svh),4.25rem);margin-bottom:.4rem}
 .post-title .slide-subtitle{margin-block:.25rem}
 .post-list .attachment{max-height:min(24rem,35svh)}
-.reaction-details{margin:.4rem 0;color:var(--muted);font-size:.85rem}
-.reaction-details summary{width:fit-content;cursor:pointer;font-weight:700}
 .post-intro{margin:auto 0;text-align:center}
 .post-list{width:min(100%,45rem);margin:.9rem auto 0;display:grid;gap:1rem}
 .post-corners{display:flex;justify-content:space-between;align-items:end;gap:1rem;margin-top:auto;padding-top:1rem}

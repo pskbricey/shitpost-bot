@@ -11,3 +11,4 @@ dependencies = ["requests>=2.32,<3", "slack-sdk>=3.35,<4", "tzdata>=2025.2"]
 
 [project.scripts]
 slack-archiver = "slack_archiver.cli:main"
+shitpost-curator = "slack_archiver.curator:main"

@@ -7,3 +7,5 @@ credentials.env
 .DS_Store
 /archives/
 /previous-years/*.pptx
+/curator/node_modules/
+*.tsbuildinfo

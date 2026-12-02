@@ -19,6 +19,10 @@ NOTICES = {"channel_join", "channel_leave", "group_join", "group_leave", "channe
 BROADCAST = {"thread_broadcast", "reply_broadcast"}
 
 
+def is_deleted_placeholder(row):
+    return row.get("user") == "USLACKBOT" and (row.get("text") or "").strip() == "This message was deleted."
+
+
 def bind_workspace(archive, api):
     response = api("auth_test")
     team, url = response.get("team_id"), response.get("url")

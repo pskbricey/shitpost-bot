@@ -11,9 +11,10 @@ from math import inf
 import tomllib
 
 from .archive import ArchiveError
-from .collect import BROADCAST, NOTICES
+from .collect import BROADCAST, NOTICES, is_deleted_placeholder
 from .media import attached_file_ids
 from .presentation import write_presentation
+from .pledges import apply_pledges
 
 @dataclass(frozen=True)
 class Rule:
@@ -24,13 +25,14 @@ class Rule:
     min_messages: int = 1
     order: str = "desc"
     emojis: tuple[str, ...] = ()
+    description: str = ""
 
 
 BROTHER_METRICS = {
     "total_reactions", "messages", "ratio", "omegaluls_per_message",
     "reactions_per_message", "hits", "hit_rate", "charlie_dominated",
     "divisive", "best_message", "replies", "one_hit_wonder", "redemption",
-    "approval_share", "emoji", "perfect_play", "reply_omegaluls",
+    "approval_share", "emoji", "perfect_play", "reply_omegaluls", "omegaluls_per_reply",
     "charlies_per_shitpost", "permaban",
 }
 METRICS = {
@@ -60,6 +62,8 @@ def read_rules(path):
             rule = Rule(**entry)
             if not isinstance(rule.name, str) or not rule.name.strip() or rule.name in by_name:
                 raise ValueError("name must be nonempty and unique")
+            if not isinstance(rule.description, str):
+                raise ValueError("description must be a string")
             if rule.metric not in METRICS.get(rule.scope, ()):
                 raise ValueError("invalid scope or metric")
             if type(rule.ranks) is not int or rule.ranks < 1:
@@ -195,7 +199,7 @@ def calculate(snapshot, rules):
     for ts in sorted(by_ts, key=Decimal):
         row = by_ts[ts]
         subtype = row.get("subtype")
-        if row.get("service_notice") or subtype in NOTICES | {"slackbot_response"}:
+        if row.get("service_notice") or subtype in NOTICES | {"slackbot_response"} or is_deleted_placeholder(row):
             continue
         parent_ts = row.get("thread_ts")
         if parent_ts:
@@ -221,11 +225,14 @@ def calculate(snapshot, rules):
         "reply": replies,
         "reply_omegaluls": [
             ({"reply_omegaluls": sum(reaction_counts(row)["omegalul"] for row in rows),
+              "omegaluls_per_reply": Fraction(
+                  sum(reaction_counts(row)["omegalul"] for row in rows), len(rows)),
               "messages": len(rows)},
              {"name": rows[-1].get("name"), "user": user}, Counter())
             for user, rows in replies_by_author.items()
         ],
     }
+    candidates["omegaluls_per_reply"] = candidates["reply_omegaluls"]
     reply_count = sum(bool(row.get("thread_ts")) for row in included)
     return {
         "summary": {
@@ -294,6 +301,10 @@ def run_awards(args):
         result = calculate(snapshot, rules.values())
     except (ValueError, KeyError, TypeError, AttributeError, ArithmeticError) as exc:
         raise ArchiveError(f"Invalid archive snapshot: {exc}") from exc
+    mapping = getattr(args, "brother_map", None)
+    default_mapping = args.snapshot.parent / "brother-mapping.json"
+    if mapping is not None or default_mapping.is_file():
+        apply_pledges(result, mapping or default_mapping)
     if args.presentation:
         if args.presentation.exists() and not args.presentation.is_dir():
             raise ArchiveError("Choose an output directory for the presentation.")

@@ -1,3 +1,5 @@
+import { emojiText } from "./emoji.js";
+
 "use strict";
 
 const stage = document.getElementById("stage");
@@ -125,22 +127,13 @@ function avatar(row) {
   return row.avatar ? picture(row.avatar, "", "avatar") : node("span", "avatar", initials);
 }
 
-const standardEmoji = {
-  heart: "❤️", question: "❓", grey_question: "❔", laughing: "😆", joy: "😂",
-  skull: "💀", fire: "🔥", eyes: "👀", "+1": "👍", thumbsup: "👍", "-1": "👎",
-  sob: "😭", cry: "😢", clap: "👏", pray: "🙏", thinking_face: "🤔",
-  face_with_raised_eyebrow: "🤨", confused: "😕", confounded: "😖", interrobang: "⁉️",
-  tada: "🎉", hundred: "💯", "100": "💯", rocket: "🚀", white_check_mark: "✅",
-  rolling_on_the_floor_laughing: "🤣", facepalm: "🤦", warning: "⚠️",
-  face_with_bags_under_eyes: "🫩", scream: "😱", angry: "😠", grimacing: "😬", sunglasses: "😎", skull_and_crossbones: "☠️",
-};
 const people = new Map(roster.map(row => [row.user, name(row)]));
 const timestamp = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: timezone });
 const captureDate = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: timezone });
 
 function emoji(id, key = `emoji/${id}`) {
   if (assets[key]) return picture(key, id);
-  const element = node("span", "", Object.hasOwn(standardEmoji, id) ? standardEmoji[id] : id.replaceAll("_", " "));
+  const element = node("span", "", emojiText(id));
   element.title = id;
   return element;
 }
@@ -188,35 +181,6 @@ function scoreContext(row, metric) {
     return `${before} first half → ${after} second half · average omegaluls per shitpost`;
   }
   return "";
-}
-
-function awardDescription(award) {
-  const subject = { brother: "across their shitposts", message: "on one shitpost", reply: "on one thread reply" }[award.scope];
-  const descriptions = {
-    emoji: `${award.emojis.map(id => ({ omegalul: "Omegaluls", zodiac_charlie: "Charlies", this_word: "“This” reactions" }[id] || `:${id}:`)).join(" + ")} ${subject}`,
-    total_reactions: `Total reactions ${subject}`,
-    messages: "Total shitposts shared to the channel",
-    perfect_play: "Zero Charlies",
-    omegaluls_per_message: `${award.order === "asc" ? "Lowest" : "Highest"} average Omegaluls per shitpost`,
-    charlies_per_shitpost: "Average Charlies per shitpost",
-    permaban: "Charlies per Omegalul · 20+ combined Charlies and Omegaluls",
-    hits: "Shitposts that received 20 or more Omegaluls",
-    charlie_dominated: "Shitposts that received more Charlies than Omegaluls",
-    reply_omegaluls: "Total Omegaluls on thread replies",
-    video_omegaluls: "Omegaluls on one video shitpost",
-    one_hit_wonder: "Omegaluls on their only shitpost",
-    redemption: "Increase in average Omegaluls per shitpost from the first half to the second half",
-    thread_margin: "Omegaluls on a thread reply minus Omegaluls on its parent post",
-    ratio: "Omegaluls per Charlie",
-    approval_share: "Omegaluls as a share of combined Omegaluls and Charlies",
-    reactions_per_message: "Average reactions per shitpost",
-    hit_rate: "Share of shitposts that received 20 or more Omegaluls",
-    divisive: "Shitposts with at least five Omegaluls and five Charlies",
-    best_message: "Omegaluls on their highest-scoring shitpost",
-    replies: `Thread replies generated ${subject}`,
-  };
-  const minimum = award.metric === "reply_omegaluls" ? "thread replies" : "shitposts";
-  return descriptions[award.metric] + (award.min_messages > 1 ? ` · ${award.min_messages}+ ${minimum}` : "");
 }
 
 function slideHeading(title, description) {
@@ -395,20 +359,13 @@ function winnersCloud(rows, animate) {
 
 function awardSlide(wrap, award, animatedRank) {
   const ranks = ranksFor(award);
-  const heading = slideHeading(award.name, awardDescription(award));
+  const heading = slideHeading(award.name, award.description || "");
   wrap.append(heading);
   if (!ranks.length) {
     wrap.append(node("p", "muted", "No qualifying results."));
     return;
   }
   const visible = ranks.slice(0, revealed).reverse();
-  if (award.metric === "perfect_play") {
-    wrap.classList.add("perfect-play-slide");
-    const group = node("section", "perfect-play");
-    if (revealed) group.append(winnersCloud(award.rows, Boolean(animatedRank)));
-    wrap.append(group);
-    return;
-  }
   if (award.scope !== "brother") {
     wrap.classList.add("post-slide");
     heading.classList.add("post-title");
@@ -445,7 +402,8 @@ function awardSlide(wrap, award, animatedRank) {
       const [row] = award.rows;
       const winner = node("section", "winner solo-winner");
       if (row.rank === animatedRank) winner.classList.add("reveal");
-      const units = award.metric === "redemption" ? " more O per shitpost" : "";
+      const units = award.metric === "redemption" ? " more O per shitpost"
+        : award.metric === "perfect_play" ? " Charlies" : "";
       if (award.rows.length === 1) {
         winner.append(avatar(row), node("strong", "", name(row)));
       } else {
@@ -483,7 +441,8 @@ function awardSlide(wrap, award, animatedRank) {
     const base = node("div", "base");
     if (shown) {
       const points = score(rows[0].score, award.metric);
-      const units = award.metric === "redemption" ? " more O per shitpost" : "";
+      const units = award.metric === "redemption" ? " more O per shitpost"
+        : award.metric === "perfect_play" ? " Charlies" : "";
       const count = rows.length > 1 ? ` · ${rows.length} tied` : "";
       base.textContent = `${points}${units}${count}`;
     }
@@ -680,7 +639,7 @@ function render(animatedRank) {
   progress.textContent = `Slide ${slide + 1} / ${awards.length + 1}`;
   back.disabled = slide === 0;
   let revealLabel = `Reveal #${ranks[revealed]}`;
-  if (award?.metric === "perfect_play") revealLabel = "Reveal winners";
+  if (award && ranks.length === 1 && award.rows.length > 1) revealLabel = "Reveal winners";
   else if (award?.rows.length === 1) revealLabel = "Reveal winner";
   const nextLabel = ranks[revealed] ? revealLabel
     : slide === awards.length ? "Explore stats" : slide === 0 ? "Start show" : "Next award";
@@ -719,10 +678,6 @@ function advance() {
     fanfare(rank);
     render(rank);
     const names = award.rows.filter(row => row.rank === rank).map(name);
-    if (award.metric === "perfect_play") {
-      announcement.textContent = `Perfect Play winners: ${names.join(", ")}.`;
-      return;
-    }
     if (award.rows.length === 1) {
       announcement.textContent = `Winner: ${names[0]}.`;
       return;

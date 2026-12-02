@@ -2,6 +2,7 @@
 
 [[awards]]
 name = "Most omegaluls"
+description = "Omegaluls across their shitposts"
 scope = "brother"
 metric = "emoji"
 ranks = 3
@@ -9,6 +10,7 @@ emojis = ["omegalul"]
 
 [[awards]]
 name = "Most zodiac Charlies"
+description = "Charlies across their shitposts"
 scope = "brother"
 metric = "emoji"
 ranks = 3
@@ -16,18 +18,21 @@ emojis = ["zodiac_charlie"]
 
 [[awards]]
 name = "Perfect Play"
+description = "Zero Charlies · 3+ shitposts"
 scope = "brother"
 metric = "perfect_play"
 min_messages = 3
 
 [[awards]]
 name = "Most shitposts"
+description = "Total shitposts shared to the channel"
 scope = "brother"
 metric = "messages"
 ranks = 3
 
 [[awards]]
 name = "Actually Funny"
+description = "Highest average Omegaluls per shitpost · 3+ shitposts"
 scope = "brother"
 metric = "omegaluls_per_message"
 ranks = 3
@@ -35,6 +40,7 @@ min_messages = 3
 
 [[awards]]
 name = "F for Effort"
+description = "Lowest average Omegaluls per shitpost · 2+ shitposts"
 scope = "brother"
 metric = "omegaluls_per_message"
 ranks = 3
@@ -43,6 +49,7 @@ order = "asc"
 
 [[awards]]
 name = "GET OUT"
+description = "Average Charlies per shitpost · 2+ shitposts"
 scope = "brother"
 metric = "charlies_per_shitpost"
 ranks = 3
@@ -50,50 +57,58 @@ min_messages = 2
 
 [[awards]]
 name = "Permaban"
+description = "Charlies per Omegalul · 20+ combined Charlies and Omegaluls · 2+ shitposts"
 scope = "brother"
 metric = "permaban"
 ranks = 3
 min_messages = 2
 
 [[awards]]
-name = "Most hits (20+ O)"
+name = "Banger Hunter"
+description = "Shitposts that received 20 or more Omegaluls"
 scope = "brother"
 metric = "hits"
 ranks = 3
 
 [[awards]]
-name = "Most C > O shitposts"
+name = "Consistently Shit"
+description = "Shitposts that received more Charlies than Omegaluls"
 scope = "brother"
 metric = "charlie_dominated"
 ranks = 3
 
 [[awards]]
 name = "Pussy Award"
+description = "Average Omegaluls per thread reply · 3+ thread replies"
 scope = "brother"
-metric = "reply_omegaluls"
+metric = "omegaluls_per_reply"
 ranks = 3
 min_messages = 3
 
 [[awards]]
 name = "Best Video Shitpost"
+description = "Omegaluls on one video shitpost"
 scope = "message"
 metric = "video_omegaluls"
 ranks = 3
 
 [[awards]]
-name = "Most reactions on one shitpost"
+name = "Reaction Farmer"
+description = "Highest total reactions on one shitpost"
 scope = "message"
 metric = "total_reactions"
 
 [[awards]]
-name = "Most omegaluls on one shitpost"
+name = "Funniest Shitposts"
+description = "Omegaluls on one shitpost"
 scope = "message"
 metric = "emoji"
 ranks = 3
 emojis = ["omegalul"]
 
 [[awards]]
-name = "Most Charlies on one shitpost"
+name = "Unfunniest Shitposts"
+description = "Charlies on one shitpost"
 scope = "message"
 metric = "emoji"
 ranks = 3
@@ -101,22 +116,26 @@ emojis = ["zodiac_charlie"]
 
 [[awards]]
 name = "One-hit wonder"
+description = "Omegaluls on their only shitpost"
 scope = "brother"
 metric = "one_hit_wonder"
 
 [[awards]]
 name = "Redemption arc"
+description = "Increase in average Omegaluls per shitpost from the first half to the second half · 4+ shitposts"
 scope = "brother"
 metric = "redemption"
 min_messages = 4
 
 [[awards]]
-name = "Thread thief"
+name = "Ratio"
+description = "Omegaluls on a thread reply minus Omegaluls on its parent post"
 scope = "reply"
 metric = "thread_margin"
 
 [[awards]]
 name = "Most Relatable"
+description = "“This” reactions across their shitposts"
 scope = "brother"
 metric = "emoji"
 emojis = ["this_word"]

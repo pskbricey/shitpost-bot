@@ -224,6 +224,8 @@ def main(argv=None):
             parser.epilog = None
             parser.add_argument("snapshot", type=Path, help="Path to archive.json")
             parser.add_argument("--rules", type=Path, help="TOML award definitions")
+            parser.add_argument("--brother-map", type=Path,
+                                help="Local brother mapping JSON (default: brother-mapping.json beside snapshot)")
             parser.add_argument("--award", action="append", help="Award name to display (repeatable)")
             output = parser.add_mutually_exclusive_group()
             output.add_argument("--json", action="store_true", help="Emit machine-readable results")

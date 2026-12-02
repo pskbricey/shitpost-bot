@@ -9,13 +9,42 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from .archive import atomic_file, valid_receipt
 from .media import attached_file_ids, links_in, url_key
+from .collect import BROADCAST, NOTICES, is_deleted_placeholder
 
 
 IMAGE_TYPES = {"image/avif", "image/gif", "image/jpeg", "image/png", "image/webp", "image/bmp"}
 VIDEO_TYPES = {"video/mp4", "video/webm", "video/quicktime"}
+
+
+def activity_posts(snapshot):
+    """Export the canonical channel post pool, without duplicating broadcasts."""
+    messages = snapshot["messages"]
+    rows = messages.values() if isinstance(messages, dict) else messages
+    by_ts = {row["ts"]: row for row in rows}
+    zone = ZoneInfo((snapshot.get("manifest") or {}).get("timezone") or "UTC")
+    posts = []
+    for row in sorted(by_ts.values(), key=lambda row: float(row["ts"])):
+        if row.get("service_notice") or row.get("subtype") in NOTICES | {"slackbot_response"} or is_deleted_placeholder(row):
+            continue
+        if row.get("thread_ts") and not row.get("shared_to_channel") and row.get("subtype") not in BROADCAST:
+            continue
+        reactions = row.get("reactions") or {}
+        permalink = row.get("permalink")
+        posts.append({
+            "ts": row["ts"], "user": row.get("user"), "name": row.get("name"),
+            "day": datetime.fromtimestamp(float(row["ts"]), zone).date().isoformat(),
+            "omegaluls": reactions.get("omegalul", 0),
+            "charlies": reactions.get("zodiac_charlie", 0),
+            "total_reactions": sum(reactions.values()),
+            "caption": row.get("text") or "",
+            "permalink": permalink if permalink and urlsplit(permalink).scheme == "https" else None,
+        })
+    return posts
 
 
 def image_bytes(path, kind, mime):
@@ -101,8 +130,11 @@ def write_presentation(output, snapshot_path, snapshot, result, rules):
         "captured": manifest.get("effective_cutoff") or manifest.get("collected_at"),
         "timezone": manifest.get("timezone") or "UTC",
         "summary": result["summary"],
+        "pledge_classes": result.get("pledge_classes", []),
+        "activity": activity_posts(snapshot),
         "brothers": [dict(row, avatar=include_asset("profile", row["user"])) for row in result["brothers"]],
-        "awards": [{"name": rule.name, "scope": rule.scope, "metric": rule.metric,
+        "awards": [{"name": rule.name, "description": rule.description,
+                    "scope": rule.scope, "metric": rule.metric,
                     "emojis": rule.emojis, "order": rule.order, "min_messages": rule.min_messages,
                     "rows": [show_row(row) for row in result["awards"][rule.name]]}
                    for rule in rules],
@@ -115,6 +147,8 @@ def write_presentation(output, snapshot_path, snapshot, result, rules):
     for source_name, output_name in (
         ("presentation.css", "presentation.css"),
         ("presentation.js", "presentation.js"),
+        ("emoji.js", "emoji.js"),
+        ("emoji-LICENSE.txt", "emoji-LICENSE.txt"),
         ("presentation.html", "index.html"),
     ):
         with atomic_file(output / output_name) as handle:
